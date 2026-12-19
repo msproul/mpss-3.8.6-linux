@@ -1,3 +1,26 @@
+# MPSS 3.8.6 Linux Driver — Ubuntu 20.04
+
+**Mark Sproul**  
+**Email:** msproul@skychariot.com
+
+This project continues the development of the Intel MPSS 3.8.6 kernel
+modules for the Intel Xeon Phi Knights Corner coprocessor.
+
+Several fixes have been made to the existing driver, including corrections
+to the Linux 5.4 `get_user_pages()` interface, memory write protection
+flags, kernel logging format specifiers, and compiler warnings.
+
+The modified driver builds successfully and is working perfectly on
+Ubuntu 20.04 LTS with Linux kernel 5.4.0-42-generic. It has been tested
+on actual Intel Xeon Phi 7120P hardware.
+
+The source is based on Julia Longtin's mpss-modules repository:
+https://github.com/julialongtin/mpss-modules
+
+The original README is reproduced unchanged below.
+
+---
+
 Intel MPSS 3.8.6 for Ubuntu 20.04 LTS
 ======================================
 
