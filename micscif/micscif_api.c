@@ -136,16 +136,16 @@ EXPORT_SYMBOL(scif_open);
  * DMA and message traffic has ended the end point must be placed in a zombie
  * state and wait for the other side to also release it's memory references.
  */
-int
-__scif_close(scif_epd_t epd)
+//*****************************************************************************
+int	__scif_close(scif_epd_t epd)
 {
-	struct endpt *ep = (struct endpt *)epd;
-	struct endpt *tmpep;
-	struct list_head *pos, *tmpq;
-	unsigned long sflags;
-	enum endptstate oldstate;
-	int err;
-	bool flush_conn;
+struct endpt *ep = (struct endpt *)epd;
+struct endpt *tmpep;
+struct list_head *pos, *tmpq;
+unsigned long sflags;
+enum endptstate oldstate;
+int err;
+bool flush_conn;
 
 	pr_debug("SCIFAPI close: ep %p %s\n", ep, scif_ep_states[ep->state]);
 
@@ -165,76 +165,20 @@ __scif_close(scif_epd_t epd)
 
 	ep->state = SCIFEP_CLOSING;
 
-	switch (oldstate) {
-	case SCIFEP_ZOMBIE:
-		BUG_ON(SCIFEP_ZOMBIE == oldstate);
-	case SCIFEP_CLOSED:
-	case SCIFEP_DISCONNECTED:
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		micscif_unregister_all_windows(epd);
-		// Remove from the disconnected list
-		spin_lock_irqsave(&ms_info.mi_connlock, sflags);
-		list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected) {
-			tmpep = list_entry(pos, struct endpt, list);
-			if (tmpep == ep) {
-				list_del(pos);
-				break;
-			}
-		}
-		spin_unlock_irqrestore(&ms_info.mi_connlock, sflags);
-		break;
-	case SCIFEP_UNBOUND:
-	case SCIFEP_BOUND:
-	case SCIFEP_CONNECTING:
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		break;
-	case SCIFEP_MAPPING:
-	case SCIFEP_CONNECTED:
-	case SCIFEP_CLOSING:
+	switch (oldstate)
 	{
-		struct nodemsg msg;
-		struct endpt *fep = NULL;
-		struct endpt *tmpep;
-		unsigned long ts = jiffies;
-		struct list_head *pos, *tmpq;
-
-		// Very short time before mapping completes and state becomes connected
-		// and does a standard teardown.
-		ts = jiffies;
-		while (ep->state == SCIFEP_MAPPING) {
-			cpu_relax();
-			if (time_after((unsigned long)jiffies,ts + NODE_ALIVE_TIMEOUT)) {
-				printk(KERN_ERR "%s %d ep->state %d\n", __func__, __LINE__, ep->state);
-				ep->state = SCIFEP_BOUND;
-				break;
-			}
-		}
-
-		init_waitqueue_head(&ep->disconwq);	// Wait for connection queue
-		spin_unlock_irqrestore(&ep->lock, sflags);
-
-		micscif_unregister_all_windows(epd);
-
-		// Remove from the connected list
-		spin_lock_irqsave(&ms_info.mi_connlock, sflags);
-		list_for_each_safe(pos, tmpq, &ms_info.mi_connected) {
-			tmpep = list_entry(pos, struct endpt, list);
-			if (tmpep == ep) {
-				list_del(pos);
-				put_conn_count(ep->remote_dev);
-				fep = tmpep;
-				spin_lock(&ep->lock);
-				break;
-			}
-		}
-
-		if (fep == NULL) {
-			// The other side has completed the disconnect before
-			// the end point can be removed from the list.  Therefore
-			// the ep lock is not locked, traverse the disconnected list
-			// to find the endpoint, release the conn lock and
-			// proceed to teardown the end point below.
-			list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected) {
+		case SCIFEP_ZOMBIE:
+			BUG_ON(SCIFEP_ZOMBIE == oldstate);
+			//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
+			// fall through
+		case SCIFEP_CLOSED:
+		case SCIFEP_DISCONNECTED:
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			micscif_unregister_all_windows(epd);
+			// Remove from the disconnected list
+			spin_lock_irqsave(&ms_info.mi_connlock, sflags);
+			list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected)
+			{
 				tmpep = list_entry(pos, struct endpt, list);
 				if (tmpep == ep) {
 					list_del(pos);
@@ -243,129 +187,205 @@ __scif_close(scif_epd_t epd)
 			}
 			spin_unlock_irqrestore(&ms_info.mi_connlock, sflags);
 			break;
-		}
+		case SCIFEP_UNBOUND:
+		case SCIFEP_BOUND:
+		case SCIFEP_CONNECTING:
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			break;
+		case SCIFEP_MAPPING:
+		case SCIFEP_CONNECTED:
+		case SCIFEP_CLOSING:
+		{
+			struct nodemsg msg;
+			struct endpt *fep = NULL;
+			struct endpt *tmpep;
+			unsigned long ts = jiffies;
+			struct list_head *pos, *tmpq;
 
-		spin_unlock(&ms_info.mi_connlock);
-
-		// Now we are free to close out the connection
-		msg.uop = SCIF_DISCNCT;
-		msg.src = ep->port;
-		msg.dst = ep->peer;
-		msg.payload[0] = (uint64_t)ep;
-		msg.payload[1] = ep->remote_ep;
-
-		err = micscif_nodeqp_send(ep->remote_dev, &msg, ep);
-		spin_unlock_irqrestore(&ep->lock, sflags);
-
-		if (!err)
-			/* Now wait for the remote node to respond */
-			wait_event_timeout(ep->disconwq, 
-				(ep->state == SCIFEP_DISCONNECTED), NODE_ALIVE_TIMEOUT);
-		/*
-		 * Grab and release the ep lock to synchronize with the
-		 * thread waking us up. If we dont grab this lock, then
-		 * the ep might be freed before the wakeup completes
-		 * resulting in potential memory corruption.
-		 */
-		spin_lock_irqsave(&ep->lock, sflags);
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		break;
-	}
-	case SCIFEP_LISTENING:
-	case SCIFEP_CLLISTEN:
-	{
-		struct conreq *conreq;
-		struct nodemsg msg;
-		struct endpt *aep;
-
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		spin_lock_irqsave(&ms_info.mi_eplock, sflags);
-
-		// remove from listen list
-		list_for_each_safe(pos, tmpq, &ms_info.mi_listen) {
-			tmpep = list_entry(pos, struct endpt, list);
-			if (tmpep == ep) {
-				list_del(pos);
-			}
-		}
-		// Remove any dangling accepts
-		while (ep->acceptcnt) {
-			aep = list_first_entry(&ep->li_accept, struct endpt, liacceptlist);
-			BUG_ON(!aep);
-			list_del(&aep->liacceptlist);
-			if (aep->port.port && !aep->accepted_ep)
-				put_scif_port(aep->port.port);
-			list_for_each_safe(pos, tmpq, &ms_info.mi_uaccept) {
-				tmpep = list_entry(pos, struct endpt, miacceptlist);
-				if (tmpep == aep) {
-					list_del(pos);
+			// Very short time before mapping completes and state becomes connected
+			// and does a standard teardown.
+			ts = jiffies;
+			while (ep->state == SCIFEP_MAPPING)
+			{
+				cpu_relax();
+				if (time_after((unsigned long)jiffies,ts + NODE_ALIVE_TIMEOUT))
+				{
+					printk(KERN_ERR "%s %d ep->state %d\n", __func__, __LINE__, ep->state);
+					ep->state = SCIFEP_BOUND;
 					break;
 				}
 			}
-			spin_unlock_irqrestore(&ms_info.mi_eplock, sflags);
+
+			init_waitqueue_head(&ep->disconwq);	// Wait for connection queue
+			spin_unlock_irqrestore(&ep->lock, sflags);
+
+			micscif_unregister_all_windows(epd);
+
+			// Remove from the connected list
 			spin_lock_irqsave(&ms_info.mi_connlock, sflags);
-			list_for_each_safe(pos, tmpq, &ms_info.mi_connected) {
+			list_for_each_safe(pos, tmpq, &ms_info.mi_connected)
+			{
 				tmpep = list_entry(pos, struct endpt, list);
-				if (tmpep == aep) {
+				if (tmpep == ep)
+				{
 					list_del(pos);
-					put_conn_count(aep->remote_dev);
+					put_conn_count(ep->remote_dev);
+					fep = tmpep;
+					spin_lock(&ep->lock);
 					break;
 				}
 			}
-			list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected) {
-				tmpep = list_entry(pos, struct endpt, list);
-				if (tmpep == aep) {
-					list_del(pos);
-					break;
+
+			if (fep == NULL)
+			{
+				// The other side has completed the disconnect before
+				// the end point can be removed from the list.  Therefore
+				// the ep lock is not locked, traverse the disconnected list
+				// to find the endpoint, release the conn lock and
+				// proceed to teardown the end point below.
+				list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected) {
+					tmpep = list_entry(pos, struct endpt, list);
+					if (tmpep == ep) {
+						list_del(pos);
+						break;
+					}
 				}
+				spin_unlock_irqrestore(&ms_info.mi_connlock, sflags);
+				break;
 			}
-			spin_unlock_irqrestore(&ms_info.mi_connlock, sflags);
-			micscif_teardown_ep(aep);
-			spin_lock_irqsave(&ms_info.mi_eplock, sflags);
-			micscif_add_epd_to_zombie_list(aep, MI_EPLOCK_HELD);
-			ep->acceptcnt--;
-		}
 
-		spin_lock(&ep->lock);
-		spin_unlock(&ms_info.mi_eplock);
+			spin_unlock(&ms_info.mi_connlock);
 
-		// Remove and reject any pending connection requests.
-		while (ep->conreqcnt) {
-			conreq = list_first_entry(&ep->conlist, struct conreq, list);
-			list_del(&conreq->list);
+			// Now we are free to close out the connection
+			msg.uop = SCIF_DISCNCT;
+			msg.src = ep->port;
+			msg.dst = ep->peer;
+			msg.payload[0] = (uint64_t)ep;
+			msg.payload[1] = ep->remote_ep;
 
-			msg.uop = SCIF_CNCT_REJ;
-			msg.dst.node = conreq->msg.src.node;
-			msg.dst.port = conreq->msg.src.port;
-			msg.payload[0] = conreq->msg.payload[0];
-			msg.payload[1] = conreq->msg.payload[1];
+			err = micscif_nodeqp_send(ep->remote_dev, &msg, ep);
+			spin_unlock_irqrestore(&ep->lock, sflags);
+
+			if (!err)
+				/* Now wait for the remote node to respond */
+				wait_event_timeout(ep->disconwq, 
+					(ep->state == SCIFEP_DISCONNECTED), NODE_ALIVE_TIMEOUT);
 			/*
-			 * No Error Handling on purpose for micscif_nodeqp_send().
-			 * If the remote node is lost we still want free the connection
-			 * requests on the self node.
+			 * Grab and release the ep lock to synchronize with the
+			 * thread waking us up. If we dont grab this lock, then
+			 * the ep might be freed before the wakeup completes
+			 * resulting in potential memory corruption.
 			 */
-			micscif_nodeqp_send(&scif_dev[conreq->msg.src.node], &msg, ep);
-
-			ep->conreqcnt--;
-			kfree(conreq);
+			spin_lock_irqsave(&ep->lock, sflags);
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			break;
 		}
+		case SCIFEP_LISTENING:
+		case SCIFEP_CLLISTEN:
+		{
+			struct conreq *conreq;
+			struct nodemsg msg;
+			struct endpt *aep;
 
-		// If a kSCIF accept is waiting wake it up
-		wake_up_interruptible(&ep->conwq);
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		break;
-	}
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			spin_lock_irqsave(&ms_info.mi_eplock, sflags);
+
+			// remove from listen list
+			list_for_each_safe(pos, tmpq, &ms_info.mi_listen)
+			{
+				tmpep = list_entry(pos, struct endpt, list);
+				if (tmpep == ep)
+				{
+					list_del(pos);
+				}
+			}
+			// Remove any dangling accepts
+			while (ep->acceptcnt)
+			{
+				aep = list_first_entry(&ep->li_accept, struct endpt, liacceptlist);
+				BUG_ON(!aep);
+				list_del(&aep->liacceptlist);
+				if (aep->port.port && !aep->accepted_ep)
+				{
+					put_scif_port(aep->port.port);
+				}
+				list_for_each_safe(pos, tmpq, &ms_info.mi_uaccept)
+				{
+					tmpep = list_entry(pos, struct endpt, miacceptlist);
+					if (tmpep == aep)
+					{
+						list_del(pos);
+						break;
+					}
+				}
+				spin_unlock_irqrestore(&ms_info.mi_eplock, sflags);
+				spin_lock_irqsave(&ms_info.mi_connlock, sflags);
+				list_for_each_safe(pos, tmpq, &ms_info.mi_connected)
+				{
+					tmpep = list_entry(pos, struct endpt, list);
+					if (tmpep == aep) {
+						list_del(pos);
+						put_conn_count(aep->remote_dev);
+						break;
+					}
+				}
+				list_for_each_safe(pos, tmpq, &ms_info.mi_disconnected)
+				{
+					tmpep = list_entry(pos, struct endpt, list);
+					if (tmpep == aep) {
+						list_del(pos);
+						break;
+					}
+				}
+				spin_unlock_irqrestore(&ms_info.mi_connlock, sflags);
+				micscif_teardown_ep(aep);
+				spin_lock_irqsave(&ms_info.mi_eplock, sflags);
+				micscif_add_epd_to_zombie_list(aep, MI_EPLOCK_HELD);
+				ep->acceptcnt--;
+			}
+
+			spin_lock(&ep->lock);
+			spin_unlock(&ms_info.mi_eplock);
+
+			// Remove and reject any pending connection requests.
+			while (ep->conreqcnt)
+			{
+				conreq = list_first_entry(&ep->conlist, struct conreq, list);
+				list_del(&conreq->list);
+
+				msg.uop = SCIF_CNCT_REJ;
+				msg.dst.node = conreq->msg.src.node;
+				msg.dst.port = conreq->msg.src.port;
+				msg.payload[0] = conreq->msg.payload[0];
+				msg.payload[1] = conreq->msg.payload[1];
+				/*
+				 * No Error Handling on purpose for micscif_nodeqp_send().
+				 * If the remote node is lost we still want free the connection
+				 * requests on the self node.
+				 */
+				micscif_nodeqp_send(&scif_dev[conreq->msg.src.node], &msg, ep);
+
+				ep->conreqcnt--;
+				kfree(conreq);
+			}
+
+			// If a kSCIF accept is waiting wake it up
+			wake_up_interruptible(&ep->conwq);
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			break;
+		}
 	}
 	if (ep->port.port && !ep->accepted_ep)
+	{
 		put_scif_port(ep->port.port);
+	}
 	micscif_dec_node_refcnt(ep->remote_dev, 1);
 	micscif_teardown_ep(ep);
 	micscif_add_epd_to_zombie_list(ep, !MI_EPLOCK_HELD);
 	return 0;
 }
 
-void
-scif_ref_rel(struct kref *kref_count)
+void	scif_ref_rel(struct kref *kref_count)
 {
 	struct endpt *epd;
 	epd = container_of(kref_count, struct endpt, ref_count);
@@ -585,8 +605,7 @@ EXPORT_SYMBOL(scif_bind);
  * If the end point is not in the bound state -EINVAL or -EISCONN is returned.
  *
  */
-int
-__scif_listen(scif_epd_t epd, int backlog)
+int	__scif_listen(scif_epd_t epd, int backlog)
 {
 	struct endpt *ep = (struct endpt *)epd;
 	unsigned long sflags;
@@ -595,24 +614,27 @@ __scif_listen(scif_epd_t epd, int backlog)
 
 	might_sleep();
 	spin_lock_irqsave(&ep->lock, sflags);
-	switch (ep->state) {
-	case SCIFEP_ZOMBIE:
-		BUG_ON(SCIFEP_ZOMBIE == ep->state);
-	case SCIFEP_CLOSED:
-	case SCIFEP_CLOSING:
-	case SCIFEP_CLLISTEN:
-	case SCIFEP_UNBOUND:
-	case SCIFEP_DISCONNECTED:
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		return -EINVAL;
-	case SCIFEP_LISTENING:
-	case SCIFEP_CONNECTED:
-	case SCIFEP_CONNECTING:
-	case SCIFEP_MAPPING:
-		spin_unlock_irqrestore(&ep->lock, sflags);
-		return -EISCONN;
-	case SCIFEP_BOUND:
-		break;
+	switch (ep->state)
+	{
+		case SCIFEP_ZOMBIE:
+			BUG_ON(SCIFEP_ZOMBIE == ep->state);
+			//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
+			// fall through
+		case SCIFEP_CLOSED:
+		case SCIFEP_CLOSING:
+		case SCIFEP_CLLISTEN:
+		case SCIFEP_UNBOUND:
+		case SCIFEP_DISCONNECTED:
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			return -EINVAL;
+		case SCIFEP_LISTENING:
+		case SCIFEP_CONNECTED:
+		case SCIFEP_CONNECTING:
+		case SCIFEP_MAPPING:
+			spin_unlock_irqrestore(&ep->lock, sflags);
+			return -EISCONN;
+		case SCIFEP_BOUND:
+			break;
 	}
 
 	ep->state = SCIFEP_LISTENING;
@@ -900,88 +922,112 @@ __scif_connect(scif_epd_t epd, struct scif_portID *dst, bool non_block)
 		return -ENODEV;
 
 	spin_lock_irqsave(&ep->lock, sflags);
-	switch (ep->state) {
-	case SCIFEP_ZOMBIE:
-		BUG_ON(SCIFEP_ZOMBIE == ep->state);
-
-	case SCIFEP_CLOSED:
-	case SCIFEP_CLOSING:
-		err = -EINVAL;
-		break;
-
-	case SCIFEP_DISCONNECTED:
-		if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
-			ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
-		else
+	switch (ep->state)
+	{
+		case SCIFEP_ZOMBIE:
+			BUG_ON(SCIFEP_ZOMBIE == ep->state);
+			//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
+			// fall through
+		case SCIFEP_CLOSED:
+		case SCIFEP_CLOSING:
 			err = -EINVAL;
-		break;
+			break;
 
-	case SCIFEP_LISTENING:
-	case SCIFEP_CLLISTEN:
-		err = -EOPNOTSUPP;
-		break;
+		case SCIFEP_DISCONNECTED:
+			if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
+			{
+				ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
+			}
+			else
+			{
+				err = -EINVAL;
+			}
+			break;
 
-	case SCIFEP_CONNECTING:
-	case SCIFEP_MAPPING:
-		if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
-			err = -EINPROGRESS;
-		else
-			err = -EISCONN;
-		break;
+		case SCIFEP_LISTENING:
+		case SCIFEP_CLLISTEN:
+			err = -EOPNOTSUPP;
+			break;
 
-	case SCIFEP_CONNECTED:
-		if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
-			ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
-		else
-			err = -EISCONN;
-		break;
+		case SCIFEP_CONNECTING:
+		case SCIFEP_MAPPING:
+			if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
+			{
+				err = -EINPROGRESS;
+			}
+			else
+			{
+				err = -EISCONN;
+			}
+			break;
 
-	case SCIFEP_UNBOUND:
-		if ((ep->port.port = get_scif_port()) == 0)
-			err = -ENOSPC;
-		else {
-			ep->port.node = ms_info.mi_nodeid;
-			ep->conn_async_state = ASYNC_CONN_IDLE;
-		}
-		/* Fall through */
-	case SCIFEP_BOUND:
-		/*
-		 * If a non-blocking connect has been already initiated (conn_async_state
-		 * is either ASYNC_CONN_INPROGRESS or ASYNC_CONN_FLUSH_WORK), the end point
-		 * could end up in SCIF_BOUND due an error in the connection
-		 * process (e.g., connnection refused)
-		 * If conn_async_state is ASYNC_CONN_INPROGRESS - transition to
-		 * ASYNC_CONN_FLUSH_WORK so that the error status can be collected.
-		 * If the state is already ASYNC_CONN_FLUSH_WORK - then set the error
-		 * to EINPROGRESS since some other thread is waiting to collect error status.
-		 */
-		if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
-			ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
-		else if (ep->conn_async_state == ASYNC_CONN_FLUSH_WORK)
-			err = -EINPROGRESS;
-		else {
-			ep->conn_port = *dst;
-			init_waitqueue_head(&ep->sendwq);
-			init_waitqueue_head(&ep->recvwq);
-			init_waitqueue_head(&ep->conwq);
-			init_waitqueue_head(&ep->diswq);
-			ep->conn_async_state = 0;
+		case SCIFEP_CONNECTED:
+			if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
+			{
+				ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
+			}
+			else
+			{
+				err = -EISCONN;
+			}
+			break;
 
-			if (unlikely(non_block))
-				ep->conn_async_state = ASYNC_CONN_INPROGRESS;
-		}
-		break;
+		case SCIFEP_UNBOUND:
+			if ((ep->port.port = get_scif_port()) == 0)
+			{
+				err = -ENOSPC;
+			}
+			else
+			{
+				ep->port.node = ms_info.mi_nodeid;
+				ep->conn_async_state = ASYNC_CONN_IDLE;
+			}
+			/* Fall through */
+		case SCIFEP_BOUND:
+			/*
+			 * If a non-blocking connect has been already initiated (conn_async_state
+			 * is either ASYNC_CONN_INPROGRESS or ASYNC_CONN_FLUSH_WORK), the end point
+			 * could end up in SCIF_BOUND due an error in the connection
+			 * process (e.g., connnection refused)
+			 * If conn_async_state is ASYNC_CONN_INPROGRESS - transition to
+			 * ASYNC_CONN_FLUSH_WORK so that the error status can be collected.
+			 * If the state is already ASYNC_CONN_FLUSH_WORK - then set the error
+			 * to EINPROGRESS since some other thread is waiting to collect error status.
+			 */
+			if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
+			{
+				ep->conn_async_state = ASYNC_CONN_FLUSH_WORK;
+			}
+			else if (ep->conn_async_state == ASYNC_CONN_FLUSH_WORK)
+			{
+				err = -EINPROGRESS;
+			}
+			else
+			{
+				ep->conn_port = *dst;
+				init_waitqueue_head(&ep->sendwq);
+				init_waitqueue_head(&ep->recvwq);
+				init_waitqueue_head(&ep->conwq);
+				init_waitqueue_head(&ep->diswq);
+				ep->conn_async_state = 0;
+
+				if (unlikely(non_block))
+					ep->conn_async_state = ASYNC_CONN_INPROGRESS;
+			}
+			break;
 	}
 
 	if (err || ep->conn_async_state == ASYNC_CONN_FLUSH_WORK)
-			goto connect_simple_unlock1;
-
+	{
+		goto connect_simple_unlock1;
+	}
 	ep->state = SCIFEP_CONNECTING;
 	ep->remote_dev = &scif_dev[dst->node];
 	ep->sd_state = SCIFDEV_RUNNING;
 	ep->qp_info.qp->magic = SCIFEP_MAGIC;
 	ep->qp_info.qp->ep = (uint64_t)ep;
-	if (ep->conn_async_state == ASYNC_CONN_INPROGRESS) {
+	if (ep->conn_async_state == ASYNC_CONN_INPROGRESS)
+	{
 		init_waitqueue_head(&ep->conn_pend_wq);
 		spin_lock(&ms_info.mi_nb_connect_lock);
 		list_add_tail(&ep->conn_list, 
@@ -994,14 +1040,19 @@ connect_simple_unlock1:
 	spin_unlock_irqrestore(&ep->lock, sflags);
 
 	if (err)
+	{
 		return err;
-	else if (ep->conn_async_state == ASYNC_CONN_FLUSH_WORK) {
+	}
+	else if (ep->conn_async_state == ASYNC_CONN_FLUSH_WORK)
+	{
 		flush_workqueue(ms_info.mi_conn_wq);
 		err = ep->conn_err;
 		spin_lock_irqsave(&ep->lock, sflags);
 		ep->conn_async_state = ASYNC_CONN_IDLE;
 		spin_unlock_irqrestore(&ep->lock, sflags);
-	} else {
+	}
+	else
+	{
 		err = scif_conn_func(ep);
 	}
 	return err;
@@ -1982,13 +2033,24 @@ retry:
 			}
 		}
 
+//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
+//*	Dec 15,	2026	<GPT> Restored starting address and write protection flags.
+		pinned_pages->nr_pages	=	get_user_pages(
+												(unsigned long)addr,
+												nr_pages,
+												(prot & SCIF_PROT_WRITE) ? FOLL_WRITE : 0,
+												pinned_pages->pages,
+												pinned_pages->vma);
+				
 	// OG CTP
-		pinned_pages->nr_pages = get_user_pages(
-				current,
-				nr_pages,
-				0,
-				pinned_pages->pages,
-				pinned_pages->vma);
+//		pinned_pages->nr_pages = get_user_pages(
+//				current,
+//				nr_pages,
+//				0,
+//				pinned_pages->pages,
+//				pinned_pages->vma);
+
+
 // OG CTP BRWAK LOOK
 /*
 		pinned_pages->nr_pages = get_user_pages(

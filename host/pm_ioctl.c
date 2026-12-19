@@ -434,19 +434,23 @@ static int testmsg_get(void *data, uint64_t *value)
 }
 DEFINE_SIMPLE_ATTRIBUTE(testmsg_fops, testmsg_get, testmsg_set, "%llu");
 
-int
-micpm_dbg_init(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	micpm_dbg_init(mic_ctx_t *mic_ctx)
 {
-	/* directory name will be in format micpmXXXXX
-	 * so assuming the name string wont excceed 12 characters */
-	const uint32_t DBG_DIRNAME_LENGTH = 12;
-	char pmdbg_dir_name[DBG_DIRNAME_LENGTH];
-	micpm_ctx_t *micpm_ctx = &mic_ctx->micpm_ctx;
-	struct dentry *mmiodir;
-	uint64_t id = mic_ctx->bi_id;
+//*	directory name will be in format micpmXXXXX
+//*	so assuming the name string wont excceed 12 characters
+//-	const uint32_t	DBG_DIRNAME_LENGTH = 12;
+//*	Dec 15,	2026	<GPT> Changed to compile-time constant to eliminate VLA warning.
+#define	DBG_DIRNAME_LENGTH	12
+
+char			pmdbg_dir_name[DBG_DIRNAME_LENGTH];
+micpm_ctx_t		*micpm_ctx = &mic_ctx->micpm_ctx;
+struct dentry	*mmiodir;
+uint64_t		id = mic_ctx->bi_id;
 
 
-	if(!mic_data.dd_pm.pmdbgparent_dir) {
+	if(!mic_data.dd_pm.pmdbgparent_dir)
+	{
 		printk(KERN_ERR "%s: %d Parent debugfs directory does not exist.\n"
 			"debugfs may not be supported in kernel", __func__, __LINE__);
 		return -EOPNOTSUPP;
@@ -455,7 +459,8 @@ micpm_dbg_init(mic_ctx_t *mic_ctx)
 	snprintf(pmdbg_dir_name, sizeof(pmdbg_dir_name), "micpm%d", mic_ctx->bi_id);
 	micpm_ctx->pmdbg_dir = debugfs_create_dir
 			(pmdbg_dir_name, mic_data.dd_pm.pmdbgparent_dir);
-	if (!micpm_ctx->pmdbg_dir) {
+	if (!micpm_ctx->pmdbg_dir)
+	{
 		printk(KERN_ERR "%s: %d Failed in creating debugfs directory\n"
 			"debugfs may noe be supported in kernel", __func__, __LINE__);
 		return -EOPNOTSUPP;
@@ -532,7 +537,9 @@ micpm_dbg_init(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
-void micpm_dbg_parent_init(void) {
+//*****************************************************************************
+void micpm_dbg_parent_init(void)
+{
 	mic_data.dd_pm.pmdbgparent_dir = debugfs_create_dir("micpm", NULL);
 	if (!mic_data.dd_pm.pmdbgparent_dir) {
 		PM_DEBUG("%s: %d Failed in creating debugfs directory\n"

@@ -822,7 +822,9 @@ error:
 }
 
 #if !defined(WINDOWS) && !defined(CONFIG_PREEMPT)
-static int softlockup_threshold = 60;
+//*	Dec 15,	2026	<GPT> Commented out unused variable.
+//static int softlockup_threshold = 60;
+
 //static void avert_softlockup(unsigned long data)
 // OG CTP
 static void avert_softlockup(struct timer_list *timer)

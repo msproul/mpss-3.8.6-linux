@@ -89,16 +89,17 @@ extern int usagemode_param;
 extern bool mic_crash_dump_enabled;
 extern bool mic_watchdog_auto_reboot;
 
-static int64_t etc_comp = 0;
+
+//*	Dec 15,	2026	<GPT> Commented out unused static variable.
+//static int64_t etc_comp = 0;
 
 
-
-static uint64_t
-etc_read(uint8_t *mmio_va)
+//*****************************************************************************
+static uint64_t	etc_read(uint8_t *mmio_va)
 {
+uint32_t low;
+uint32_t hi1,hi2;
 	printk("mic: etc_read init");
-	uint32_t low;
-	uint32_t hi1,hi2;
 
 	do {
 		hi1 = SBOX_READ(mmio_va, SBOX_ELAPSED_TIME_HIGH);
@@ -108,20 +109,27 @@ etc_read(uint8_t *mmio_va)
 
 	return((uint64_t)((((uint64_t)hi1 << 32)  | low) >> 5));
 }
-static int64_t
-calc_deltaf(mic_ctx_t *mic_ctx)
+
+//*****************************************************************************
+static int64_t calc_deltaf(mic_ctx_t *mic_ctx)
 {
-	printk("mic: calc_deltaf init");
-	const int64_t ETC_CLK_FREQ = 15625000;
-	const uint32_t TIME_DELAY_IN_SEC = 10;
+const int64_t ETC_CLK_FREQ = 15625000;
+const uint32_t TIME_DELAY_IN_SEC = 10;
 //	const uint32_t TIME_DELAY_IN_MSEC = 1000;
-	const int64_t etc_cnt1 = ETC_CLK_FREQ * TIME_DELAY_IN_SEC;
-	int64_t etc_cnt2;
+const int64_t etc_cnt1 = ETC_CLK_FREQ * TIME_DELAY_IN_SEC;
+int64_t etc_cnt2;
 
-	uint64_t cnt1, cnt2;
-	int64_t deltaf_in_ppm, deltaf;
+uint64_t cnt1, cnt2;
+int64_t deltaf_in_ppm, deltaf;
+unsigned long flags;
+// og ctp
+struct timespec64 ts1, ts2;
+//	struct timespec ts132, ts232;
+int64_t mono_ns;
+int i = 0;
 
-	/*
+	printk("mic: calc_deltaf init");
+		/*
 	 * (etc_freq2 / etc_freq1) = (etc_count2 / etc_count1)
 	 * etc_freq1 = ETC_CLK_FREQ
 	 * => etc_count1 = TIME_DELAY_IN_SEC * ETC_CLK_FREQ
@@ -134,12 +142,6 @@ calc_deltaf(mic_ctx_t *mic_ctx)
 	 */
 	/* Need to implement the monotonic/irqsave logic for windows */
 	printk("CTP RESET CTP KERNEL OG calc_deltaf 1");
-	unsigned long flags;
-	// og ctp
-	struct timespec64 ts1, ts2;
-//	struct timespec ts132, ts232;
-	int64_t mono_ns;
-	int i = 0;
 //	const int64_t int_thridy_two_max = 2147483647;
 	do {
 		printk("CTP RESET CTP KERNEL OG calc_deltaf start 1 %d", i);
@@ -175,8 +177,8 @@ calc_deltaf(mic_ctx_t *mic_ctx)
 
 		printk("CTP RESET CTP KERNEL OG calc_deltaf middle 1 %d", i);
 		//printk("CTP RESET CTP KERNEL OG calc_deltaf middle part 1 %d", i);
-		ts2 = timespec64_sub(ts2, ts1);
-		mono_ns = timespec64_to_ns(&ts2);
+		ts2		=	timespec64_sub(ts2, ts1);
+		mono_ns	=	timespec64_to_ns(&ts2);
 		// CTP OG 64bit to 32bit
 		//printk("CTP RESET CTP KERNEL OG calc_deltaf middle part 2 %d", i);
 //		mono_ns = mono_ns / int_thridy_two_max;
@@ -214,7 +216,8 @@ calc_deltaf(mic_ctx_t *mic_ctx)
 	 * Hence, if ppm > 2500, the code would need to retry to eliminate any chance of error
 	 * Added an error margin of 1ppm (etc mmio reads can take really long time)
 	 */
-	if (deltaf_in_ppm > 2700 || deltaf_in_ppm < -2700) {
+	if (deltaf_in_ppm > 2700 || deltaf_in_ppm < -2700)
+	{
 		printk(KERN_ERR "ETC timer compensation(%lldppm) is much higher"
 					"than expected\n", deltaf_in_ppm);
 		/*
@@ -233,19 +236,27 @@ calc_deltaf(mic_ctx_t *mic_ctx)
 	return deltaf;
 }
 
-void
-calculate_etc_compensation(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	calculate_etc_compensation(mic_ctx_t *mic_ctx)
 {
+int64_t	etc_comp;
+
 	printk("mic: calculate_etc_compensation init");
-	if (mic_ctx->bi_family == FAMILY_KNC) {
-		int64_t etc_comp = mic_ctx->etc_comp;
+	if (mic_ctx->bi_family == FAMILY_KNC)
+	{
+		etc_comp	=	mic_ctx->etc_comp;
+
+		//*	Dec 15,	2026	<MLS> Added missing braces to conditional calculation.
 		if (!etc_comp)
+		{
 			printk("CTP RESET CTP KERNEL OG calculate_etc_compensation 1");
-			etc_comp = calc_deltaf(mic_ctx);
-		mic_ctx->etc_comp = etc_comp;
+			etc_comp	=	calc_deltaf(mic_ctx);
+		}
+		mic_ctx->etc_comp	=	etc_comp;
 		printk("CTP RESET CTP KERNEL OG calculate_etc_compensation end");
 	}
 }
+
 
 /*
   DESCRIPTION:: waits for bootstrap loader is finished
@@ -253,20 +264,22 @@ calculate_etc_compensation(mic_ctx_t *mic_ctx)
 	[in]void *mmio_va - virtual address to access MMIO registers
   RETURN_VALUE:: 0 if successful, non-zero if failure
 */
-int
-wait_for_bootstrap(uint8_t *mmio_va)
+
+//*****************************************************************************
+int wait_for_bootstrap(uint8_t *mmio_va)
 {
-	printk("mic: wait_for_bootstrap init");
 	uint32_t scratch2 = 0;
 	int count = 0;
 #ifdef MIC_IS_EMULATION
 	int wait_time = 0;
 #endif
+	printk("mic: wait_for_bootstrap init");
 
 	// Wait until the boot loader is finished
 	while (!SCRATCH2_DOWNLOAD_STATUS(scratch2)) {
 		msleep(100);
-		if (count == 600) {
+		if (count == 600)
+		{
 #ifndef MIC_IS_EMULATION
 			printk("Firmware is not responding with ready bit\n");
 			return -EIO;
@@ -291,12 +304,15 @@ wait_for_bootstrap(uint8_t *mmio_va)
 	[out]uint32_t *adapter_mem_size - adapter memory size
   RETURN_VALUE:: none
 */
-void
-get_adapter_memsize(uint8_t *mmio_va, uint32_t *adapter_mem_size)
+
+
+//*****************************************************************************
+void	get_adapter_memsize(uint8_t *mmio_va, uint32_t *adapter_mem_size)
 {
+uint32_t memsize = 0;
+uint32_t scratch0 = {0};
+
 	printk("mic: get_adapter_memsize init");
-	uint32_t memsize = 0;
-	uint32_t scratch0 = {0};
 
 	scratch0 = SBOX_READ(mmio_va, SBOX_SCRATCH0);
 	memsize = SCRATCH0_MEM_SIZE_KB(scratch0) * ((1) * 1024);
@@ -334,11 +350,12 @@ get_adapter_memsize(uint8_t *mmio_va, uint32_t *adapter_mem_size)
 	[out]uint32_t *uos_load_offset - offset at which uos will be loaded
   RETURN_VALUE:: none
 */
-void
-get_uos_loadoffset(uint8_t *mmio_va, uint32_t *uos_load_offset)
+
+//*****************************************************************************
+void	get_uos_loadoffset(uint8_t *mmio_va, uint32_t *uos_load_offset)
 {
+uint32_t scratch2 = 0;
 	printk("mic: get_uos_loadoffset init");
-	uint32_t scratch2 = 0;
 
 	scratch2 = SBOX_READ(mmio_va, SBOX_SCRATCH2);
 	*uos_load_offset = SCRATCH2_DOWNLOAD_ADDR(scratch2);
@@ -350,12 +367,13 @@ get_uos_loadoffset(uint8_t *mmio_va, uint32_t *uos_load_offset)
 	[out]uint32_t *uos_reserve_size - reserved uos size
   RETURN_VALUE:: none
 */
-void
-get_uos_reserved_size(uint8_t* mmio_va, uint32_t adapter_memsize, uint32_t *uos_reserve_size)
-{
-	printk("mic: get_uos_reserved_size init");
-	uint32_t reserve_size = 0;
 
+//*****************************************************************************
+void get_uos_reserved_size(uint8_t* mmio_va, uint32_t adapter_memsize, uint32_t *uos_reserve_size)
+{
+uint32_t reserve_size = 0;
+
+	printk("mic: get_uos_reserved_size init");
 	// Only calculate if not explicitly specified by the user
 	reserve_size = (uint32_t)(adapter_memsize * UOS_RESERVE_PERCENT / 100);
 
@@ -379,11 +397,12 @@ get_uos_reserved_size(uint8_t* mmio_va, uint32_t adapter_memsize, uint32_t *uos_
 	[out]uint32_t *apic_id - apic id
   RETURN_VALUE:: none
 */
-void
-get_apic_id(uint8_t *mmio_va, uint32_t *apic_id)
+
+//*****************************************************************************
+void	get_apic_id(uint8_t *mmio_va, uint32_t *apic_id)
 {
-	printk("mic: get_apic_id init");
 	uint32_t scratch2 = 0;
+	printk("mic: get_apic_id init");
 
 	scratch2 = SBOX_READ(mmio_va, SBOX_SCRATCH2);
 	*apic_id = SCRATCH2_APIC_ID(scratch2);
@@ -398,18 +417,19 @@ get_apic_id(uint8_t *mmio_va, uint32_t *apic_id)
 	[in]uint32_t num_bytes - size of PCI aperture
   RETURN_VALUE:: None
   */
-void
-set_pci_aperture(mic_ctx_t *mic_ctx, uint32_t gtt_index, uint64_t phy_addr, uint32_t num_bytes)
+
+//*****************************************************************************
+void	set_pci_aperture(mic_ctx_t *mic_ctx, uint32_t gtt_index, uint64_t phy_addr, uint32_t num_bytes)
 {
+uint32_t num_pages;
+uint32_t gtt_entry;
+uint32_t i;
 	printk("mic: set_pci_aperture init");
-	uint32_t num_pages;
-	uint32_t gtt_entry;
-	uint32_t i;
 
 	num_pages = ALIGN(num_bytes, PAGE_SIZE) >> PAGE_SHIFT;
 
-	for (i = 0; i < num_pages; i++) {
-
+	for (i = 0; i < num_pages; i++)
+	{
 		gtt_entry = ((uint32_t)(phy_addr >> PAGE_SHIFT) + i) << 1 | 0x1u;
 		GTT_WRITE(gtt_entry, mic_ctx->mmio.va, (gtt_index + i)*sizeof(gtt_entry));
 	}
@@ -434,17 +454,19 @@ set_pci_aperture(mic_ctx_t *mic_ctx, uint32_t gtt_index, uint64_t phy_addr, uint
    [in]uint32_t uos_size - size of uos image
  RETURN_VALUE:: none
 */
-void
-set_uos_size(uint8_t *mmio_va, uint32_t uos_size)
+
+//*****************************************************************************
+void	set_uos_size(uint8_t *mmio_va, uint32_t uos_size)
 {
+uint32_t scratch5;
 	printk("mic: set_uos_size init");
-	uint32_t scratch5;
 
 	scratch5 = uos_size;
 	// XPU_RACE_CONDITION: write to MMIO space is uncached and flushes WC buffers
 	SBOX_WRITE(scratch5, mmio_va, SBOX_SCRATCH5);
 }
 
+//*****************************************************************************
 /*
  DESCRIPTION:: Programs a scratch register that the uOS reads to determine how
 			 much memory to reserve.
@@ -453,30 +475,35 @@ set_uos_size(uint8_t *mmio_va, uint32_t uos_size)
    [in]uint32_t uos_reserved_size - size of memory to be reserved by uos.
  RETURN_VALUE:: none
 */
-void
-set_uos_reserved_size(uint8_t *mmio_va, uint32_t uos_reserved_size)
+
+//*****************************************************************************
+void	set_uos_reserved_size(uint8_t *mmio_va, uint32_t uos_reserved_size)
 {
+uint32_t scratch3;
 	printk("mic: set_uos_reserved_size init");
-	uint32_t scratch3;
 
 	scratch3 = uos_reserved_size;
 	// XPU_RACE_CONDITION: write to MMIO space is uncached and flushes WC buffers
 	SBOX_WRITE(scratch3, mmio_va, SBOX_SCRATCH3);
 }
 
+//*****************************************************************************
 /*
  DESCRIPTION:: .
  PARAMETERS::
    [in]uint32_t device_id - device ID,
  RETURN_VALUE:: family type
 */
+//*****************************************************************************
 product_family_t
 get_product_family(uint32_t device_id)
 {
-	printk("mic: get_product_family init");
-	product_family_t product_family;
+product_family_t product_family;
 
-	switch (device_id) {
+	printk("mic: get_product_family init");
+
+	switch (device_id)
+	{
 	case PCI_DEVICE_ABR_2249:
 	case PCI_DEVICE_ABR_224a:
 		product_family = FAMILY_ABR;
@@ -509,6 +536,7 @@ get_product_family(uint32_t device_id)
 	return product_family;
 }
 
+//*****************************************************************************
 /*
   DESCRIPTION:: loads uos image at given path into gddr
   PARAMETERS::
@@ -516,16 +544,17 @@ get_product_family(uint32_t device_id)
     [in]imgname - file path for uos file to be loaded
     [out]uos_size - size of uos image
  */
-int
-load_uos_into_gddr(mic_ctx_t *mic_ctx, char *imgname, uint32_t* uos_size, uint64_t *uos_cmd_offset)
+//*****************************************************************************
+int	load_uos_into_gddr(mic_ctx_t *mic_ctx, char *imgname, uint32_t* uos_size, uint64_t *uos_cmd_offset)
 {
+void *aperture_va;
+uint8_t *mmio_va;
+uint32_t apic_id = 0;
+uint32_t uos_load_offset = 0;
+uint32_t adapter_memsize = 0;
+int status = 0;
+
 	printk("mic: load_uos_into_gddr init");
-	void *aperture_va;
-	uint8_t *mmio_va;
-	uint32_t apic_id = 0;
-	uint32_t uos_load_offset = 0;
-	uint32_t adapter_memsize = 0;
-	int status = 0;
 
 	aperture_va = mic_ctx->aper.va;
 	mmio_va = mic_ctx->mmio.va;
@@ -574,37 +603,41 @@ load_uos_into_gddr(mic_ctx_t *mic_ctx, char *imgname, uint32_t* uos_size, uint64
 	return status;
 }
 
+//*****************************************************************************
 /*
   DESCRIPTION:: loads uos initramfs image at given path into gddr for KNC.
   PARAMETERS::
     [in]mic_ctx_t *mic_ctx - mic context
     [in]initramfsname - file path for uos initramfs file to be loaded
  */
-int
-load_initramfs(mic_ctx_t *mic_ctx, char *initramfsname, uint32_t *initramfs_image, uint32_t *initramfs_size)
+//*****************************************************************************
+int	load_initramfs(mic_ctx_t *mic_ctx, char *initramfsname, uint32_t *initramfs_image, uint32_t *initramfs_size)
 {
+uint8_t *aperture_va;
+uint8_t *mmio_va;
+uint32_t apic_id = 0;
+uint32_t uos_load_offset = 0;
+uint32_t file_load_offset = 0;
+uint32_t adapter_memsize = 0;
+uint32_t file_size = 0;
+int status = 0;
+uint32_t *ramfs_addr_ptr;
+
 	printk("mic: load_initramfs init");
-	uint8_t *aperture_va;
-	uint8_t *mmio_va;
-	uint32_t apic_id = 0;
-	uint32_t uos_load_offset = 0;
-	uint32_t file_load_offset = 0;
-	uint32_t adapter_memsize = 0;
-	uint32_t file_size = 0;
-	int status = 0;
-	uint32_t *ramfs_addr_ptr;
 
 	aperture_va = mic_ctx->aper.va;
 	mmio_va = mic_ctx->mmio.va;
 
-	if (mic_ctx->state != MIC_BOOT) {
+	if (mic_ctx->state != MIC_BOOT)
+	{
 		printk("Not in booting state\n");
 		return -EPERM;
 	}
 
 	status = mic_get_file_size(initramfsname, &file_size);
 
-	if (status) {
+	if (status)
+	{
 		mic_ctx->state = MIC_BOOTFAIL;
 		printk("Init ram disk image not found at %s , status returned %d\n", initramfsname, status);
 		return status;
@@ -635,46 +668,60 @@ load_initramfs(mic_ctx_t *mic_ctx, char *initramfsname, uint32_t *initramfs_imag
 	return status;
 }
 
-struct tmpqp {
+//*****************************************************************************
+struct tmpqp
+{
 	uint64_t ep;
 	uint64_t magic;
 };
 
-int
-load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
+//*****************************************************************************
+int	load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
 {
-	printk("mic: load_command_line init");
-	void *cmd_line_va = mic_ctx->aper.va + uos_cmd_offset;
-	uint32_t cmdlen = 0;
-	char *buf = NULL;
-	printk("mic: CTP load_command_line init");
+void		*cmd_line_va	=	mic_ctx->aper.va + uos_cmd_offset;
+uint32_t	cmdlen			=	0;
+char		*buf			=	NULL;
+
+//*	Dec 15,	2026	<GPT> Moved declarations before executable statements.
+//*	Dec 15,	2026	<GPT> Added braces to all conditional statements.
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
-	struct board_info *bi = mic_ctx->bd_info;
+	struct board_info *bi	=	mic_ctx->bd_info;
 #endif
 
 #ifdef USE_VCONSOLE
-	micvcons_t *vcons = &mic_ctx->bi_vcons;
-	dma_addr_t vc_hdr_dma_addr = 0;
+	micvcons_t	*vcons			=	&mic_ctx->bi_vcons;
+	dma_addr_t	vc_hdr_dma_addr	=	0;
 #endif
 
-	/*
-	 * mic_ctx->boot_mem will also be set in IOCTL to boot the card in restricted memory
-	 * FIXME::This code is added to keep the backward compatibility with IOCTLs
-	 */
+	printk("mic: load_command_line init");
+	printk("mic: CTP load_command_line init");
+
+	// mic_ctx->boot_mem will also be set in IOCTL to boot the card
+	// in restricted memory.
+	// FIXME: This code is added to keep backward compatibility with IOCTLs.
+
 	if (mic_ctx->bi_family == FAMILY_KNC)
+	{
 		if (mic_ctx->boot_mem == 0 || mic_ctx->boot_mem > mic_ctx->aper.len >> 20)
+		{
 			mic_ctx->boot_mem = (uint32_t)(mic_ctx->aper.len >> 20);
-	if (!(buf = kzalloc(MIC_CMDLINE_BUFSIZE, GFP_KERNEL))) {
-		printk(KERN_ERR "failed to allocate %d bytes for uOS command line\n", 
-			    MIC_CMDLINE_BUFSIZE);
+		}
+	}
+
+	if (!(buf = kzalloc(MIC_CMDLINE_BUFSIZE, GFP_KERNEL)))
+	{
+		printk(KERN_ERR "failed to allocate %d bytes for uOS command line\n",
+				MIC_CMDLINE_BUFSIZE);
 		return -ENOMEM;
 	}
 
-	cmdlen = snprintf(buf, MIC_CMDLINE_BUFSIZE, "card=%d vnet=%s scif_id=%d scif_addr=0x%llx",
+	cmdlen = snprintf(buf, MIC_CMDLINE_BUFSIZE,
+				"card=%d vnet=%s scif_id=%d scif_addr=0x%llx",
 				mic_ctx->bi_id, mic_vnet_modes[mic_vnet_mode],
 				mic_ctx->bi_id + 1, mic_ctx->bi_scif.si_pa);
 
-	if (mic_vnet_mode == VNET_MODE_DMA) {
+	if (mic_vnet_mode == VNET_MODE_DMA)
+	{
 		struct micvnet_info *vnet_info = mic_ctx->bi_vethinfo;
 		cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			" vnet_addr=0x%llx", vnet_info->vi_rp_phys);
@@ -682,33 +729,42 @@ load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
 
 #ifdef USE_VCONSOLE
 	if (vcons->dc_enabled)
+	{
 		vc_hdr_dma_addr = vcons->dc_hdr_dma_addr;
+	}
 
 	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 		" vcons_hdr_addr=0x%llx", vc_hdr_dma_addr);
 #endif
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
-	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen, " virtio_addr=0x%llx",
+	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+				" virtio_addr=0x%llx",
 				mic_ctx_map_single(mic_ctx, bi->bi_virtio, sizeof(struct vb_shared)));
 #endif
 
 	if (mic_ctx->boot_mem)
+	{
 		cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 					 " mem=%dM", mic_ctx->boot_mem);
+	}
 	mic_ctx->boot_mem = 0;
 
 	if (mic_ctx->ramoops_size)
+	{
 		cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			" ramoops_size=%d ramoops_addr=0x%llx",
 			mic_ctx->ramoops_size, mic_ctx->ramoops_pa[0]);
+	}
 
 	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 		" p2p=%d p2p_proxy=%d", mic_p2p_enable, mic_p2p_proxy_enable);
 
 	if (mic_ctx->bi_family == FAMILY_KNC)
+	{
 		cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			" etc_comp=%lld", mic_ctx->etc_comp);
+	}
 
 	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 		" reg_cache=%d", mic_reg_cache_enable);
@@ -716,29 +772,41 @@ load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
 		" ulimit=%d", mic_ulimit_check);
 	cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 		" huge_page=%d", mic_huge_page_enable);
+
 	if (mic_crash_dump_enabled)
+	{
 		cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			" crashkernel=1M@80M");
-	/*
-	 * Limitations in the Intel Jaketown and Ivytown platforms require SCIF
-	 * to proxy P2P DMA read transfers in order to convert them into a P2P DMA
-	 * write for better performance. The SCIF module on MIC needs the
-	 * numa node the MIC is connected to on the host to make decisions
-	 * about whether to proxy P2P DMA reads or not based on whether the two MIC
-	 * devices are connected to the same QPI/socket/numa node or not.
-	 * The assumption here is that a socket/QPI will have a unique
-	 * numa node number.
-	 */
-	pr_debug("CPU family = %d, CPU model = %d\n", boot_cpu_data.x86, boot_cpu_data.x86_model);
+	}
 
-	if (mic_p2p_proxy_enable && (boot_cpu_data.x86==6) &&
-		(boot_cpu_data.x86_model == 45 || boot_cpu_data.x86_model == 62)) {
+	// Limitations in the Intel Jaketown and Ivytown platforms require SCIF
+	// to proxy P2P DMA read transfers in order to convert them into a P2P DMA
+	// write for better performance. The SCIF module on MIC needs the
+	// numa node the MIC is connected to on the host to make decisions
+	// about whether to proxy P2P DMA reads or not based on whether the two MIC
+	// devices are connected to the same QPI/socket/numa node or not.
+	// The assumption here is that a socket/QPI will have a unique
+	// numa node number.
+
+	pr_debug("CPU family = %d, CPU model = %d\n",
+				boot_cpu_data.x86, boot_cpu_data.x86_model);
+
+	if (mic_p2p_proxy_enable && (boot_cpu_data.x86 == 6) &&
+		(boot_cpu_data.x86_model == 45 || boot_cpu_data.x86_model == 62))
+	{
 		int numa_node = dev_to_node(&mic_ctx->bi_pdev->dev);
-		if (-1 != numa_node) {
+
+		if (-1 != numa_node)
+		{
 			if (boot_cpu_data.x86_model == 45)
+			{
 				ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_JKT;
+			}
 			if (boot_cpu_data.x86_model == 62)
+			{
 				ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_IVT;
+			}
+
 			cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 				" numa_node=%d", numa_node);
 			cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
@@ -747,24 +815,161 @@ load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
 	}
 
 	if (mic_ctx->sysfs_info.cmdline != NULL)
+	{
 		snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			       " %s", mic_ctx->sysfs_info.cmdline);
+	}
 	else
+	{
 		snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
 			       " hostname=mic%d ipaddr=171.31.%d.2 quiet console=ttyS0,115200n8",
 			       mic_ctx->bi_id, mic_ctx->bi_id + 1);
+	}
 
 	memcpy_toio(cmd_line_va, buf, strlen(buf) + 1);
 
 	if (mic_ctx->sysfs_info.kernel_cmdline != NULL)
+	{
 		kfree(mic_ctx->sysfs_info.kernel_cmdline);
+	}
 
 	if ((mic_ctx->sysfs_info.kernel_cmdline = kmalloc(strlen(buf) + 1, GFP_KERNEL)) != NULL)
+	{
 		strcpy(mic_ctx->sysfs_info.kernel_cmdline, buf);
+	}
 
 	kfree(buf);
 	return 0;
 }
+
+//*	Dec 15,	2026	<MLS> This needs to be deleted
+#if 0
+			//*****************************************************************************
+			int	load_command_line_OLD(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
+			{
+			void *cmd_line_va = mic_ctx->aper.va + uos_cmd_offset;
+			uint32_t cmdlen = 0;
+			char *buf = NULL;
+				printk("mic: load_command_line init");
+				printk("mic: CTP load_command_line init");
+			#if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
+				struct board_info *bi = mic_ctx->bd_info;
+			#endif
+
+			#ifdef USE_VCONSOLE
+				micvcons_t *vcons = &mic_ctx->bi_vcons;
+				dma_addr_t vc_hdr_dma_addr = 0;
+			#endif
+
+				/*
+				 * mic_ctx->boot_mem will also be set in IOCTL to boot the card in restricted memory
+				 * FIXME::This code is added to keep the backward compatibility with IOCTLs
+				 */
+				if (mic_ctx->bi_family == FAMILY_KNC)
+					if (mic_ctx->boot_mem == 0 || mic_ctx->boot_mem > mic_ctx->aper.len >> 20)
+						mic_ctx->boot_mem = (uint32_t)(mic_ctx->aper.len >> 20);
+				if (!(buf = kzalloc(MIC_CMDLINE_BUFSIZE, GFP_KERNEL))) {
+					printk(KERN_ERR "failed to allocate %d bytes for uOS command line\n", 
+							MIC_CMDLINE_BUFSIZE);
+					return -ENOMEM;
+				}
+
+				cmdlen = snprintf(buf, MIC_CMDLINE_BUFSIZE, "card=%d vnet=%s scif_id=%d scif_addr=0x%llx",
+							mic_ctx->bi_id, mic_vnet_modes[mic_vnet_mode],
+							mic_ctx->bi_id + 1, mic_ctx->bi_scif.si_pa);
+
+				if (mic_vnet_mode == VNET_MODE_DMA) {
+					struct micvnet_info *vnet_info = mic_ctx->bi_vethinfo;
+					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+						" vnet_addr=0x%llx", vnet_info->vi_rp_phys);
+				}
+
+			#ifdef USE_VCONSOLE
+				if (vcons->dc_enabled)
+					vc_hdr_dma_addr = vcons->dc_hdr_dma_addr;
+
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+					" vcons_hdr_addr=0x%llx", vc_hdr_dma_addr);
+			#endif
+
+			#if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen, " virtio_addr=0x%llx",
+							mic_ctx_map_single(mic_ctx, bi->bi_virtio, sizeof(struct vb_shared)));
+			#endif
+
+				if (mic_ctx->boot_mem)
+					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+								 " mem=%dM", mic_ctx->boot_mem);
+				mic_ctx->boot_mem = 0;
+
+				if (mic_ctx->ramoops_size)
+					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+						" ramoops_size=%d ramoops_addr=0x%llx",
+						mic_ctx->ramoops_size, mic_ctx->ramoops_pa[0]);
+
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+					" p2p=%d p2p_proxy=%d", mic_p2p_enable, mic_p2p_proxy_enable);
+
+				if (mic_ctx->bi_family == FAMILY_KNC)
+					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+						" etc_comp=%lld", mic_ctx->etc_comp);
+
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+					" reg_cache=%d", mic_reg_cache_enable);
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+					" ulimit=%d", mic_ulimit_check);
+				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+					" huge_page=%d", mic_huge_page_enable);
+				if (mic_crash_dump_enabled)
+					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+						" crashkernel=1M@80M");
+				/*
+				 * Limitations in the Intel Jaketown and Ivytown platforms require SCIF
+				 * to proxy P2P DMA read transfers in order to convert them into a P2P DMA
+				 * write for better performance. The SCIF module on MIC needs the
+				 * numa node the MIC is connected to on the host to make decisions
+				 * about whether to proxy P2P DMA reads or not based on whether the two MIC
+				 * devices are connected to the same QPI/socket/numa node or not.
+				 * The assumption here is that a socket/QPI will have a unique
+				 * numa node number.
+				 */
+				pr_debug("CPU family = %d, CPU model = %d\n", boot_cpu_data.x86, boot_cpu_data.x86_model);
+
+				if (mic_p2p_proxy_enable && (boot_cpu_data.x86==6) &&
+					(boot_cpu_data.x86_model == 45 || boot_cpu_data.x86_model == 62)) {
+					int numa_node = dev_to_node(&mic_ctx->bi_pdev->dev);
+					if (-1 != numa_node) {
+						if (boot_cpu_data.x86_model == 45)
+							ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_JKT;
+						if (boot_cpu_data.x86_model == 62)
+							ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_IVT;
+						cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+							" numa_node=%d", numa_node);
+						cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+							" p2p_proxy_thresh=%lld", ms_info.mi_proxy_dma_threshold);
+					}
+				}
+
+				if (mic_ctx->sysfs_info.cmdline != NULL)
+					snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+							   " %s", mic_ctx->sysfs_info.cmdline);
+				else
+					snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
+							   " hostname=mic%d ipaddr=171.31.%d.2 quiet console=ttyS0,115200n8",
+							   mic_ctx->bi_id, mic_ctx->bi_id + 1);
+
+				memcpy_toio(cmd_line_va, buf, strlen(buf) + 1);
+
+				if (mic_ctx->sysfs_info.kernel_cmdline != NULL)
+					kfree(mic_ctx->sysfs_info.kernel_cmdline);
+
+				if ((mic_ctx->sysfs_info.kernel_cmdline = kmalloc(strlen(buf) + 1, GFP_KERNEL)) != NULL)
+					strcpy(mic_ctx->sysfs_info.kernel_cmdline, buf);
+
+				kfree(buf);
+				return 0;
+			}
+#endif
 
 /*
   DESCRIPTION:: method responsible for programming scratch register with uos image size
@@ -773,14 +978,15 @@ load_command_line(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
     [in]mic_ctx_t *mic_ctx - mic context
     [in]uint32_t uos_size - size of uos image
  */
-int
-notify_uosboot(mic_ctx_t *mic_ctx, uint32_t uos_size)
+
+//*****************************************************************************
+int	notify_uosboot(mic_ctx_t *mic_ctx, uint32_t uos_size)
 {
-	printk("mic: notify_uosboot init");
 	int status = 0;
 	uint32_t adapter_memsize = 0;
 	uint32_t uos_reserved_size = 0;
 	uint8_t* mmio_va = mic_ctx->mmio.va;
+	printk("mic: notify_uosboot init");
 
 	// Program the register with uOS image size for bootstrap
 	set_uos_size(mmio_va, uos_size);
@@ -796,6 +1002,7 @@ notify_uosboot(mic_ctx_t *mic_ctx, uint32_t uos_size)
 	return status;
 }
 
+//*****************************************************************************
 /*
  DESCRIPTION :: boots Linux OS on the card
  PARAMETERS ::
@@ -803,25 +1010,27 @@ notify_uosboot(mic_ctx_t *mic_ctx, uint32_t uos_size)
   [in]char *imgname - file path for uos image to be loaded on the card
   RETURN_VALUE:: 0 if successful, non-zero if failure
 */
-int
-boot_linux_uos(mic_ctx_t *mic_ctx, char *imgname, char *initramfsname)
+//*****************************************************************************
+int	boot_linux_uos(mic_ctx_t *mic_ctx, char *imgname, char *initramfsname)
 {
+int status = 0;
+uint32_t uos_size = 0;
+uint64_t uos_cmd_offset = 0;
+uint32_t initramfs_image = 0;
+uint32_t initramfs_size = 0;
 	printk("mic: boot_linux_uos init");
-	int status = 0;
-	uint32_t uos_size = 0;
-	uint64_t uos_cmd_offset = 0;
-	uint32_t initramfs_image = 0;
-	uint32_t initramfs_size = 0;
 
 	printk("MIC %d Booting\n", mic_ctx->bi_id);
 
-	if (mic_ctx->state != MIC_BOOT) {
+	if (mic_ctx->state != MIC_BOOT)
+	{
 		printk(KERN_ERR "MIC %d is not in offline mode\n", mic_ctx->bi_id);
 		return -EPERM;
 	}
 
 	//loads uos image at given path into gddr
-	if ((status = load_uos_into_gddr(mic_ctx, imgname, &uos_size, &uos_cmd_offset)) != 0) {
+	if ((status = load_uos_into_gddr(mic_ctx, imgname, &uos_size, &uos_cmd_offset)) != 0)
+	{
 		printk("Cannot load uos in gddr\n");
 		return status;
 	}
@@ -839,6 +1048,7 @@ boot_linux_uos(mic_ctx_t *mic_ctx, char *imgname, char *initramfsname)
 	return status;
 }
 
+//*****************************************************************************
 /*
  DESCRIPTION :: boots Maintenance mode handler on the card
  PARAMETERS ::
@@ -846,19 +1056,21 @@ boot_linux_uos(mic_ctx_t *mic_ctx, char *imgname, char *initramfsname)
   [in]char *imgname - file path for uos image to be loaded on the card
   RETURN_VALUE:: 0 if successful, non-zero if failure
 */
+//*****************************************************************************
 int boot_micdev_app(mic_ctx_t *mic_ctx, char *imgname)
 {
+int status = 0;
+uint32_t uos_size = 0;
+uint8_t *mmio_va = 0;
+uint64_t uos_cmd_offset = 0;
+int32_t temp_scratch2 = 0;
 	printk("mic: boot_micdev_app init");
-	int status = 0;
-	uint32_t uos_size = 0;
-	uint8_t *mmio_va = 0;
-	uint64_t uos_cmd_offset = 0;
-	int32_t temp_scratch2 = 0;
 
 	printk("MIC %d Booting\n", mic_ctx->bi_id);
 	mmio_va = mic_ctx->mmio.va;
 	status = load_uos_into_gddr(mic_ctx, imgname, &uos_size, &uos_cmd_offset);
-	if(status) {
+	if(status)
+	{
 		printk("Cannot load uos in gddr\n");
 		goto exit;
 	}
@@ -885,22 +1097,28 @@ exit:
 	return status;
 }
 
+//*****************************************************************************
 /* Perform hardware reset of the device */
 /*
 	ctp og reset failed
 	broken check
 	if brokren
 */
-void
-reset_timer(struct timer_list *arg)
+//*****************************************************************************
+void	reset_timer(struct timer_list *arg)
 {
+mic_ctx_t *mic_ctx;
+uint32_t scratch2 = 0;
+uint32_t postcode;
+
+	mic_ctx = from_timer(mic_ctx, arg, boot_timer);
+
 	printk("mic: reset_timer init");
 	printk("mic: CTP OG reset_timer start arg %px", arg);
-	mic_ctx_t *mic_ctx = from_timer(mic_ctx, arg, boot_timer);
 	printk("mic: CTP OG reset_timer middle 1 mic_ctx %px", mic_ctx);
 
-	uint32_t scratch2 = 0;
-	uint32_t postcode = mic_getpostcode(mic_ctx);
+	scratch2 = 0;
+	postcode = mic_getpostcode(mic_ctx);
 	printk("mic: CTP OG reset_timer middle 2");
 	/*
 	return;
@@ -936,10 +1154,14 @@ reset_timer(struct timer_list *arg)
 
 	printk("mic: CTP OG reset_timer middle 5");
 	/* check for F2 or F4 error codes from bootstrap */
-	if ((postcode == RESET_FAILED_F2) || (postcode == RESET_FAILED_F4)) {
-		if (mic_ctx->resetworkq) {
+	if ((postcode == RESET_FAILED_F2) || (postcode == RESET_FAILED_F4))
+	{
+		if (mic_ctx->resetworkq)
+		{
 			queue_work(mic_ctx->resetworkq, &mic_ctx->resetwork);
-		} else {
+		}
+		else
+		{
 			mic_ctx->reset_count = 0;
 			mic_setstate(mic_ctx, MIC_RESETFAIL);
 			wake_up(&mic_ctx->resetwq);
@@ -951,7 +1173,8 @@ reset_timer(struct timer_list *arg)
 	/* checking if bootstrap is ready or still resetting */
 //	mic_setstate(mic_ctx, MIC_READY);
 	scratch2 = SBOX_READ(mic_ctx->mmio.va, SBOX_SCRATCH2);
-	if (SCRATCH2_DOWNLOAD_STATUS(scratch2)) {
+	if (SCRATCH2_DOWNLOAD_STATUS(scratch2))
+	{
 		mic_ctx->boot_start = 0;
 		mic_setstate(mic_ctx, MIC_READY);
 
@@ -983,8 +1206,8 @@ reset_timer(struct timer_list *arg)
 //	add_timer(reset_timer);
 }
 
-void
-adapter_wait_reset(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	adapter_wait_reset(mic_ctx_t *mic_ctx)
 {
 	printk("mic: adapter_wait_reset init");
 	// og ctp
@@ -1007,11 +1230,12 @@ adapter_wait_reset(mic_ctx_t *mic_ctx)
 //	reset_timer(mic_ctx);
 }
 
-void
-adapter_reset(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
+//*****************************************************************************
+void	adapter_reset(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
 {
+uint32_t resetReg;
+
 	printk("mic: adapter_reset init");
-	uint32_t resetReg;
 	mutex_lock(&mic_ctx->state_lock);
 	/* TODO: check state for lost node as well once design is done */
 	if ((mic_ctx->state == MIC_RESET || mic_ctx->state == MIC_READY) && (reattempt == 0)) {
@@ -1068,8 +1292,8 @@ adapter_reset(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
 
 void ramoops_flip(mic_ctx_t *mic_ctx);
 
-int
-adapter_shutdown_device(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_shutdown_device(mic_ctx_t *mic_ctx)
 {
 	;
 	printk("mic: adapter_shutdown_device init");
@@ -1078,7 +1302,8 @@ adapter_shutdown_device(mic_ctx_t *mic_ctx)
 		return 0;
 
 	mutex_lock(&mic_ctx->state_lock);
-	if (mic_ctx->state == MIC_ONLINE) {
+	if (mic_ctx->state == MIC_ONLINE)
+	{
 		mic_setstate(mic_ctx, MIC_SHUTDOWN);
 
 		/*
@@ -1093,8 +1318,8 @@ adapter_shutdown_device(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
-int
-adapter_stop_device(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
+//*****************************************************************************
+int	adapter_stop_device(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
 {
 	;
 	printk("mic: adapter_stop_device init");
@@ -1124,31 +1349,33 @@ adapter_stop_device(mic_ctx_t *mic_ctx, int wait_reset, int reattempt)
     return 0;
 }
 
-static void
-destroy_reset_workqueue(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+static void	destroy_reset_workqueue(mic_ctx_t *mic_ctx)
 {
+struct workqueue_struct *tempworkq;
 	printk("mic: destroy_reset_workqueue init");
-	struct workqueue_struct *tempworkq;
 	tempworkq = mic_ctx->resetworkq;
 	mic_ctx->resetworkq = NULL;
 	destroy_workqueue(tempworkq);
 	del_timer_sync(&mic_ctx->boot_timer);
 }
 
-int
-adapter_remove(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_remove(mic_ctx_t *mic_ctx)
 {
 	printk("mic: adapter_remove init");
 
 #ifdef USE_VCONSOLE
-	if (mic_ctx->bi_vcons.dc_hdr_virt) {
+	if (mic_ctx->bi_vcons.dc_hdr_virt)
+	{
 		mic_ctx_unmap_single(mic_ctx, mic_ctx->bi_vcons.dc_hdr_dma_addr,
 			sizeof(struct vcons_buf));
 		kfree(mic_ctx->bi_vcons.dc_hdr_virt);
 		mic_ctx->bi_vcons.dc_hdr_virt = NULL;
 	}
 
-	if (mic_ctx->bi_vcons.dc_buf_virt) {
+	if (mic_ctx->bi_vcons.dc_buf_virt)
+	{
 		mic_ctx_unmap_single(mic_ctx, mic_ctx->bi_vcons.dc_dma_addr,
 			MICVCONS_BUF_SIZE);
 		free_pages((uint64_t)mic_ctx->bi_vcons.dc_buf_virt, 0);
@@ -1187,14 +1414,14 @@ adapter_remove(mic_ctx_t *mic_ctx)
 
 #define MIC_MAX_BOOT_TIME 180	// Maximum number of seconds to wait for boot to complete
 
+//*****************************************************************************
 static void
 //online_timer(unsigned long arg)
 online_timer(struct timer_list *arg)
 {
+mic_ctx_t *mic_ctx = from_timer(mic_ctx, arg, boot_timer);
+uint64_t delay = (jiffies - mic_ctx->boot_start) / HZ;
 	printk("mic: online_timer init");
-
-	mic_ctx_t *mic_ctx = from_timer(mic_ctx, arg, boot_timer);
-	uint64_t delay = (jiffies - mic_ctx->boot_start) / HZ;
 
 	if (mic_ctx->state == MIC_ONLINE)
 		return;
@@ -1218,19 +1445,22 @@ online_timer(struct timer_list *arg)
 		printk("Waiting for MIC %d boot %lld\n", mic_ctx->bi_id, delay);
 }
 
-static void
-boot_timer(struct timer_list *arg)
+//*****************************************************************************
+static void	boot_timer(struct timer_list *arg)
 //boot_timer(unsigned long arg)
 {
-	printk("mic: boot_timer init");
-	mic_ctx_t *mic_ctx = from_timer(mic_ctx, arg, boot_timer);
-	struct micvnet_info *vnet_info = (struct micvnet_info *) mic_ctx->bi_vethinfo;
-	uint32_t postcode = mic_getpostcode(mic_ctx);
-	uint64_t delay = (jiffies - mic_ctx->boot_start) / HZ;
-	bool timer_restart = false;
-        printk("mic%d: (Post Code %c%c)\n", mic_ctx->bi_id, postcode & 0xff, (postcode >> 8) & 0xff);
+mic_ctx_t *mic_ctx = from_timer(mic_ctx, arg, boot_timer);
+struct micvnet_info *vnet_info = (struct micvnet_info *) mic_ctx->bi_vethinfo;
+uint32_t postcode = mic_getpostcode(mic_ctx);
+uint64_t delay = (jiffies - mic_ctx->boot_start) / HZ;
+bool timer_restart = false;
 
-	if ((mic_ctx->state != MIC_BOOT) && (mic_ctx->state != MIC_ONLINE)) {
+	printk("mic: boot_timer init");
+
+	printk("mic%d: (Post Code %c%c)\n", mic_ctx->bi_id, postcode & 0xff, (postcode >> 8) & 0xff);
+
+	if ((mic_ctx->state != MIC_BOOT) && (mic_ctx->state != MIC_ONLINE))
+	{
 	        printk("mic: boot_timer wrong state");
 		return;
 	}
@@ -1276,13 +1506,13 @@ boot_timer(struct timer_list *arg)
 	schedule_work(&mic_ctx->boot_ws);
 }
 
-void
-post_boot_startup(struct work_struct *work)
+//*****************************************************************************
+void	post_boot_startup(struct work_struct *work)
 {
-	printk("mic: post_boot_startup init");
+mic_ctx_t *mic_ctx;
 
-	mic_ctx_t *mic_ctx
-		= container_of(work, mic_ctx_t, boot_ws);
+	printk("mic: post_boot_startup init");
+	mic_ctx	= container_of(work, mic_ctx_t, boot_ws);
 
 	if (micpm_get_reference(mic_ctx, true) != 0)
 		return;
@@ -1297,24 +1527,27 @@ post_boot_startup(struct work_struct *work)
 
 }
 
-void
-attempt_reset(struct work_struct *work)
+//*****************************************************************************
+void	attempt_reset(struct work_struct *work)
 {
+mic_ctx_t *mic_ctx;
+
 	printk("mic: attempt_reset init");
-	mic_ctx_t *mic_ctx
-		= container_of(work, mic_ctx_t, resetwork);
+	mic_ctx	= container_of(work, mic_ctx_t, resetwork);
 	printk("Reattempting reset after F2/F4 failure\n");
 	adapter_reset(mic_ctx, RESET_WAIT, RESET_REATTEMPT);
 }
 
-static void
-ioremap_work(struct work_struct *work)
+//*****************************************************************************
+static void	ioremap_work(struct work_struct *work)
 {
+mic_ctx_t *mic_ctx;
+
 	printk("mic: ioremap_work init");
-	mic_ctx_t *mic_ctx
-		= container_of(work, mic_ctx_t, ioremapwork);
-	mic_ctx->aper.va = ioremap_wc(mic_ctx->aper.pa, mic_ctx->aper.len);
-	if (mic_ctx->aper.va == NULL) {
+	mic_ctx				=	container_of(work, mic_ctx_t, ioremapwork);
+	mic_ctx->aper.va	=	ioremap_wc(mic_ctx->aper.pa, mic_ctx->aper.len);
+	if (mic_ctx->aper.va == NULL)
+	{
 		printk(KERN_ERR "mic %d: failed to map aperture space\n", mic_ctx->bi_id);
 		mutex_lock(&mic_ctx->state_lock);
 		mic_setstate(mic_ctx, MIC_RESETFAIL);
@@ -1323,8 +1556,8 @@ ioremap_work(struct work_struct *work)
 	wake_up(&mic_ctx->ioremapwq);
 }
 
-int
-adapter_post_boot_device(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_post_boot_device(mic_ctx_t *mic_ctx)
 {
 	printk("mic: adapter_post_boot_device init");
 // og ctp
@@ -1341,11 +1574,11 @@ adapter_post_boot_device(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
-int
-mic_shutdown_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
+//*****************************************************************************
+int	mic_shutdown_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
 {
+struct micscif_dev *dev = &scif_dev[mic_get_scifnode_id(mic_ctx)];
 	printk("mic: mic_shutdown_host_doorbell_intr_handler init");
-	struct micscif_dev *dev = &scif_dev[mic_get_scifnode_id(mic_ctx)];
 	mic_ctx->sdbic1 = SBOX_READ(mic_ctx->mmio.va, SBOX_SDBIC1);
 	SBOX_WRITE(0x0, mic_ctx->mmio.va, SBOX_SDBIC1);
 	if (mic_ctx->sdbic1)
@@ -1355,23 +1588,25 @@ mic_shutdown_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0))
-static int
-ramoops_proc_show(struct seq_file *m, void *data)
+//*****************************************************************************
+static int	ramoops_proc_show(struct seq_file *m, void *data)
 {
-	printk("mic: ramoops_proc_show init");
-	uint64_t id = ((uint64_t)data) & 0xffffffff;
-	uint64_t entry = ((uint64_t)data) >> 32;
-	struct list_head *pos, *tmpq;
-	bd_info_t *bd = NULL;
-	mic_ctx_t *mic_ctx = NULL;
-	char *record;
-	char *end;
-	int size = 0;
-	int l = 0;
-	char *output;
-	unsigned long flags;
+uint64_t id = ((uint64_t)data) & 0xffffffff;
+uint64_t entry = ((uint64_t)data) >> 32;
+struct list_head *pos, *tmpq;
+bd_info_t *bd = NULL;
+mic_ctx_t *mic_ctx = NULL;
+char *record;
+char *end;
+int size = 0;
+int l = 0;
+char *output;
+unsigned long flags;
 
-	list_for_each_safe(pos, tmpq, &mic_data.dd_bdlist) {
+	printk("mic: ramoops_proc_show init");
+
+	list_for_each_safe(pos, tmpq, &mic_data.dd_bdlist)
+	{
 		bd = list_entry(pos, bd_info_t, bi_list);
 		mic_ctx = &bd->bi_ctx;
 		if (mic_ctx->bi_id == id)
@@ -1384,7 +1619,8 @@ ramoops_proc_show(struct seq_file *m, void *data)
 	spin_lock_irqsave(&mic_ctx->ramoops_lock, flags);
 
 	record = mic_ctx->ramoops_va[entry];
-	if (record == NULL) {
+	if (record == NULL)
+	{
 		spin_unlock_irqrestore(&mic_ctx->ramoops_lock, flags);
 		return -EEXIST;
 	}
@@ -1405,23 +1641,25 @@ ramoops_proc_show(struct seq_file *m, void *data)
 	return 0;
 }
 
-static int
-ramoops_proc_open(struct inode *inode, struct file *file)
+//*****************************************************************************
+static int	ramoops_proc_open(struct inode *inode, struct file *file)
 {
 	printk("mic: ramoops_proc_open init");
 	return single_open(file, ramoops_proc_show, NULL);
 }
 
-struct file_operations ramoops_proc_fops = {
+//*****************************************************************************
+struct file_operations ramoops_proc_fops =
+{
 	.open		= ramoops_proc_open,
 	.read		= seq_read,
 	.llseek		= seq_lseek,
-        .release 	= single_release,
+    .release 	= single_release,
 };
 
 #else // LINUX VERSION
-static int
-ramoops_read(char *buf, char **start, off_t offset, int len, int *eof, void *data)
+//*****************************************************************************
+static int	ramoops_read(char *buf, char **start, off_t offset, int len, int *eof, void *data)
 {
 	printk("mic: ramoops_read init");
 	uint64_t id = ((uint64_t)data) & 0xffffffff;
@@ -1482,11 +1720,12 @@ ramoops_read(char *buf, char **start, off_t offset, int len, int *eof, void *dat
 }
 #endif // LINUX VERSION
 
-int
-set_ramoops_pa(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	set_ramoops_pa(mic_ctx_t *mic_ctx)
 {
 	printk("mic: set_ramoops_pa init");
-	if (mic_ctx->ramoops_pa[0] == 0L) {
+	if (mic_ctx->ramoops_pa[0] == 0L)
+	{
 		kfree(mic_ctx->ramoops_va[0]);
 		mic_ctx->ramoops_size = 0;
 		mic_ctx->ramoops_va[0] = NULL;
@@ -1497,14 +1736,15 @@ set_ramoops_pa(mic_ctx_t *mic_ctx)
 
 int ramoops_count = 4;
 
-void
-ramoops_probe(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	ramoops_probe(mic_ctx_t *mic_ctx)
 {
+char name[64];
 	printk("mic: ramoops_probe init");
-	char name[64];
 
 	mic_ctx->ramoops_size = ramoops_count * PAGE_SIZE;
-	if ((mic_ctx->ramoops_va[0] = kzalloc(mic_ctx->ramoops_size, GFP_KERNEL)) != NULL) {
+	if ((mic_ctx->ramoops_va[0] = kzalloc(mic_ctx->ramoops_size, GFP_KERNEL)) != NULL)
+	{
 		spin_lock_init(&mic_ctx->ramoops_lock);
 		mic_ctx->ramoops_va[1] = NULL;
 
@@ -1537,11 +1777,11 @@ ramoops_probe(mic_ctx_t *mic_ctx)
 	}
 }
 
-void
-ramoops_flip(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	ramoops_flip(mic_ctx_t *mic_ctx)
 {
+unsigned long flags;
 	printk("mic: ramoops_flip init");
-	unsigned long flags;
 
 	if (mic_ctx->ramoops_size == 0)
 		return;
@@ -1563,14 +1803,14 @@ ramoops_flip(mic_ctx_t *mic_ctx)
 	printk("mic: ramoops_flip end");
 }
 
-int
-adapter_probe(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_probe(mic_ctx_t *mic_ctx)
 {
-	printk("mic: adapter_probe init");
-	int db;
-	uint32_t scratch13;
-	int32_t status = 0;
+int db;
+uint32_t scratch13;
+int32_t status = 0;
 
+	printk("mic: adapter_probe init");
 	// Init the irq information
 	atomic_set(&mic_ctx->bi_irq.mi_received, 0);
 	spin_lock_init(&mic_ctx->bi_irq.mi_lock);
@@ -1624,8 +1864,8 @@ adapter_probe(mic_ctx_t *mic_ctx)
 	return status;
 }
 
-int
-adapter_start_device(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_start_device(mic_ctx_t *mic_ctx)
 {
 	int ret;
 
@@ -1659,16 +1899,16 @@ exit:
 	return ret;
 }
 
-int
-adapter_init_device(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_init_device(mic_ctx_t *mic_ctx)
 {
 #ifdef USE_VCONSOLE
 	struct vcons_buf *vcons_buf;
 #endif
-	uint32_t mmio_data_cc; /* mmio data from class code register */
-	uint32_t mmio_data_bar; /* mmio data from bar enable register */
-	uint32_t device_id;
-	int err = 0;
+uint32_t mmio_data_cc; /* mmio data from class code register */
+uint32_t mmio_data_bar; /* mmio data from bar enable register */
+uint32_t device_id;
+int err = 0;
 
 	spin_lock_init(&mic_ctx->sysfs_lock);
 	mic_setstate(mic_ctx, MIC_RESET);
@@ -1804,28 +2044,28 @@ destroy_reset_wq:
 	return err;
 }
 
-void
-mic_enable_interrupts(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	mic_enable_interrupts(mic_ctx_t *mic_ctx)
 {
 	printk("mic: CTP mic_enable_interrupts init");
 	ENABLE_MIC_INTERRUPTS(mic_ctx->mmio.va);
 }
 
-void
-mic_disable_interrupts(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	mic_disable_interrupts(mic_ctx_t *mic_ctx)
 {
+uint32_t sboxSice0reg;
 	printk("mic: CTP mic_disable_interrupts init");
-	uint32_t sboxSice0reg;
 
 	sboxSice0reg = SBOX_READ(mic_ctx->mmio.va, SBOX_SICE0);
 	SBOX_WRITE(sboxSice0reg, mic_ctx->mmio.va, SBOX_SICC0);
 }
 
-void
-mic_enable_msi_interrupts(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	mic_enable_msi_interrupts(mic_ctx_t *mic_ctx)
 {
+uint32_t sboxMXARreg;
 	printk("mic: CTP mic_enable_msi_interrupts init");
-	uint32_t sboxMXARreg;
 
 	// Only support single MSI interrupt for now
 	sboxMXARreg = SBOX_SICE0_DBR_BITS(0xf) | SBOX_SICE0_DMA_BITS(0xff);
@@ -1835,15 +2075,17 @@ mic_enable_msi_interrupts(mic_ctx_t *mic_ctx)
 		SBOX_WRITE(sboxMXARreg, mic_ctx->mmio.va, SBOX_MXAR0);
 }
 
-int
-mic_reg_irqhandler(mic_ctx_t *mic_ctx, int doorbell, char *idstring,
+//*****************************************************************************
+int	mic_reg_irqhandler(mic_ctx_t *mic_ctx, int doorbell, char *idstring,
 		   int (*irqfunc)(mic_ctx_t *mic_ctx, int doorbell))
 {
-	printk("mic: CTP mic_reg_irqhandler init %d, %s", doorbell, idstring);
-	mic_irqhandler_t *irqhandle;
-	unsigned long flags;
+mic_irqhandler_t *irqhandle;
+unsigned long flags;
 
-	if (doorbell > MIC_IRQ_MAX) {
+	printk("mic: CTP mic_reg_irqhandler init %d, %s", doorbell, idstring);
+
+	if (doorbell > MIC_IRQ_MAX)
+	{
 		return EINVAL;
 	}
 //	printk("mic: CTP mic_reg_irqhandler start 1 %d, %s", doorbell, idstring);
@@ -1875,13 +2117,13 @@ memerror1:
 	return -ENOMEM;
 }
 
-int
-mic_unreg_irqhandler(mic_ctx_t *mic_ctx, int doorbell, char *idstring)
+//*****************************************************************************
+int	mic_unreg_irqhandler(mic_ctx_t *mic_ctx, int doorbell, char *idstring)
 {
+mic_irqhandler_t *irqhandle;
+struct list_head *pos, *tmpq;
+unsigned long flags;
 	printk("mic: CTP mic_unreg_irqhandler init");
-	mic_irqhandler_t *irqhandle;
-	struct list_head *pos, *tmpq;
-	unsigned long flags;
 
 	spin_lock_irqsave(&mic_ctx->bi_irq.mi_lock, flags);
 	list_for_each_safe(pos, tmpq, &mic_ctx->bi_irq.mi_dblist[doorbell]) {
@@ -1897,13 +2139,13 @@ mic_unreg_irqhandler(mic_ctx_t *mic_ctx, int doorbell, char *idstring)
 	return 0;
 }
 
-static __always_inline
-void adapter_process_one_interrupt(mic_ctx_t *mic_ctx, uint32_t events)
+//*****************************************************************************
+static __always_inline	void adapter_process_one_interrupt(mic_ctx_t *mic_ctx, uint32_t events)
 {
+mic_irqhandler_t *irqhandle;
+struct list_head *pos;
+int doorbell;
 	printk("mic: CTP adapter_process_one_interrupt init");
-	mic_irqhandler_t *irqhandle;
-	struct list_head *pos;
-	int doorbell;
 
 	atomic_inc(&mic_ctx->bi_irq.mi_received);
 
@@ -1925,17 +2167,18 @@ void adapter_process_one_interrupt(mic_ctx_t *mic_ctx, uint32_t events)
 		host_dma_interrupt_handler(mic_ctx->dma_handle, events);
 }
 
-int
-adapter_isr(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_isr(mic_ctx_t *mic_ctx)
 {
+volatile uint32_t sboxSicr0reg;
 	printk("mic: CTP adapter_isr init");
-	volatile uint32_t sboxSicr0reg;
 	if (atomic_cmpxchg(&mic_ctx->gate_interrupt, 0, 1) == 1)
 		return -1;
 
 	sboxSicr0reg = SBOX_READ(mic_ctx->mmio.va, SBOX_SICR0);
 
-	if (unlikely(!sboxSicr0reg)) {
+	if (unlikely(!sboxSicr0reg))
+	{
 		// Spurious interrupt
 		atomic_set(&mic_ctx->gate_interrupt, 0);
 		return -1;
@@ -1954,8 +2197,8 @@ adapter_isr(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
-int
-adapter_imsr(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+int	adapter_imsr(mic_ctx_t *mic_ctx)
 {
 	printk("mic: CTP adapter_imsr init");
 #if 0 /* TODO: disable interrupt when KNC auto-enable isn't used */
@@ -1965,13 +2208,14 @@ adapter_imsr(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
+//*****************************************************************************
 static void adapter_dpc(unsigned long dpc)
 {
-	printk("mic: CTP adapter_dpc init");
-	mic_ctx_t *mic_ctx =
-		container_of((struct tasklet_struct *)dpc, mic_ctx_t, bi_dpc);
+mic_ctx_t *mic_ctx;
+volatile uint32_t sboxSicr0reg;
 
-	volatile uint32_t sboxSicr0reg;
+	printk("mic: CTP adapter_dpc init");
+	mic_ctx	=	container_of((struct tasklet_struct *)dpc, mic_ctx_t, bi_dpc);
 
 	if (atomic_cmpxchg(&mic_ctx->gate_interrupt, 0, 1) == 1)
 		return;
@@ -2010,18 +2254,20 @@ void ramoops_init(void)
 #endif
 }
 
+//*****************************************************************************
 void ramoops_exit(void)
 {
 	printk("mic: CTP ramoops_exit init");
 	remove_proc_entry("mic_ramoops", NULL);
 }
 
+//*****************************************************************************
 void ramoops_remove(mic_ctx_t *mic_ctx)
 {
-	printk("mic: CTP ramoops_remove init");
 	char name[64];
 	int i;
 
+	printk("mic: CTP ramoops_remove init");
 	snprintf(name, 64, "mic%d", mic_ctx->bi_id);
 	remove_proc_entry(name, ramoops_dir);
 
@@ -2049,26 +2295,31 @@ void vmcore_init(void)
 #endif
 }
 
+//*****************************************************************************
 void vmcore_exit(void)
 {
 	printk("mic: CTP vmcore_exit init");
-	if (vmcore_dir) {
+	if (vmcore_dir)
+	{
 		remove_proc_entry("mic_vmcore", NULL);
 		vmcore_dir = NULL;
 	}
 }
 
+//*****************************************************************************
 void vmcore_remove(mic_ctx_t *mic_ctx)
 {
+char name[64];
 	printk("mic: CTP vmcore_remove init");
-	char name[64];
 
 	snprintf(name, 64, "mic%d", mic_ctx->bi_id);
-	if (mic_ctx->vmcore_dir) {
+	if (mic_ctx->vmcore_dir)
+	{
 		remove_proc_entry(name, vmcore_dir);
 		mic_ctx->vmcore_dir = NULL;
 	}
-	if (mic_ctx->elfcorebuf) {
+	if (mic_ctx->elfcorebuf)
+	{
 		kfree(mic_ctx->elfcorebuf);
 		mic_ctx->elfcorebuf = NULL;
 		mic_ctx->elfcorebuf_sz = 0;
@@ -2077,8 +2328,8 @@ void vmcore_remove(mic_ctx_t *mic_ctx)
 }
 
 
-void
-adapter_init(void)
+//*****************************************************************************
+void	adapter_init(void)
 {
 	printk("mic: CTP adapter_init init");
 	// Per driver init ONLY.
@@ -2091,12 +2342,16 @@ adapter_init(void)
 }
 
 
+//*****************************************************************************
 void show_stepping_comm(mic_ctx_t *mic_ctx,char *buf)
 {
-	printk("mic: CTP show_stepping_comm init");
 #define STEPINGSTRSIZE 3
 	char string[STEPINGSTRSIZE];
-	switch (mic_ctx->bi_family) {
+
+	printk("mic: CTP show_stepping_comm init");
+
+	switch (mic_ctx->bi_family)
+	{
 	case FAMILY_ABR:
 		switch (mic_ctx->bi_stepping) {
 		case 0:

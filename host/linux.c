@@ -100,8 +100,8 @@ MODULE_PARM_DESC(mic_crash_dump_enabled, "MIC Crash Dump enabled.");
 
 int usagemode_param = 0;
 
-static int
-mic_open(struct inode *inode, struct file *filp)
+//*****************************************************************************
+static int	mic_open(struct inode *inode, struct file *filp)
 {
 	dev_t dev = inode->i_rdev;
 
@@ -117,8 +117,8 @@ mic_open(struct inode *inode, struct file *filp)
 	return -EINVAL;
 }
 
-static int
-mic_release(struct inode *inode, struct file *filp)
+//*****************************************************************************
+static int	mic_release(struct inode *inode, struct file *filp)
 {
 	dev_t dev = inode->i_rdev;
 	int rc = 0;
@@ -143,8 +143,9 @@ mic_release(struct inode *inode, struct file *filp)
 
 extern ssize_t mic_psmi_read(struct file * filp, char __user *buf,
 			size_t count, loff_t *pos);
-static ssize_t
-mic_read(struct file * filp, char __user *buf,
+			
+//*****************************************************************************
+static ssize_t	mic_read(struct file * filp, char __user *buf,
 		size_t count, loff_t *pos)
 {
 	dev_t dev = filp->f_path.dentry->d_inode->i_rdev;
@@ -154,8 +155,8 @@ mic_read(struct file * filp, char __user *buf,
 	return -EINVAL;
 }
 
-static long
-mic_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
+//*****************************************************************************
+static long	mic_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	dev_t dev;
 	int status = 0;
@@ -171,8 +172,8 @@ mic_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	return status;
 }
 
-static int
-mic_fasync(int fd, struct file *filp, int on)
+//*****************************************************************************
+static int	mic_fasync(int fd, struct file *filp, int on)
 {
 	int rc;
 
@@ -194,8 +195,8 @@ mic_fasync(int fd, struct file *filp, int on)
 	return rc;
 }
 
-int
-mic_mmap(struct file *f, struct vm_area_struct *vma)
+//*****************************************************************************
+int	mic_mmap(struct file *f, struct vm_area_struct *vma)
 {
 	dev_t dev = f->f_path.dentry->d_inode->i_rdev;
 	if (MINOR(dev) == 1)
@@ -204,18 +205,19 @@ mic_mmap(struct file *f, struct vm_area_struct *vma)
 	return -EINVAL;
 }
 
-unsigned int
-mic_poll(struct file *f, poll_table *wait)
+//*****************************************************************************
+unsigned int	mic_poll(struct file *f, poll_table *wait)
 {
 	dev_t dev = f->f_path.dentry->d_inode->i_rdev;
 	if (MINOR(dev) == 1)
+	{
 		return micscif_poll(f, wait);
-
+	}
 	return -EINVAL;
 }
 
-int
-mic_flush(struct file *f, fl_owner_t id)
+//*****************************************************************************
+int mic_flush(struct file *f, fl_owner_t id)
 {
 	dev_t dev = f->f_path.dentry->d_inode->i_rdev;
 	if (MINOR(dev) == 1)
@@ -224,8 +226,8 @@ mic_flush(struct file *f, fl_owner_t id)
 	return -EINVAL;
 }
 
-irqreturn_t
-mic_irq_isr(int irq, void *data)
+//*****************************************************************************
+irqreturn_t	mic_irq_isr(int irq, void *data)
 {
 	if (((mic_ctx_t *)data)->msie)
 		adapter_imsr((mic_ctx_t *)data);
@@ -242,18 +244,20 @@ extern struct attribute_group scif_attr_group;
 extern struct attribute_group psmi_attr_group;
 extern struct bin_attribute mic_psmi_ptes_attr;
 
-static int
-mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
+//*****************************************************************************
+static int mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 {
-	printk("mic: mic_probe init");
-	int brdnum = mic_data.dd_numdevs;
-	int err = 0;
-	bd_info_t *bd_info;
-	mic_ctx_t *mic_ctx;
+int			brdnum = mic_data.dd_numdevs;
+int			err = 0;
+bd_info_t	*bd_info;
+mic_ctx_t	*mic_ctx;
 #ifdef CONFIG_PCI_MSI
-	int i=0;
+	int	i=0;
 #endif
-	if ((bd_info = (bd_info_t *)kzalloc(sizeof(bd_info_t), GFP_KERNEL)) == NULL) {
+	printk("mic: mic_probe init");
+
+	if ((bd_info = (bd_info_t *)kzalloc(sizeof(bd_info_t), GFP_KERNEL)) == NULL)
+	{
 		printk("MIC: probe failed allocating memory for bd_info\n");
 		return -ENOSPC;
 	}
@@ -265,7 +269,8 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	mic_ctx->msie = 0;
 	mic_data.dd_bi[brdnum] = bd_info;
 
-	if ((err = pci_enable_device(pdev))) {
+	if ((err = pci_enable_device(pdev)))
+	{
 		printk("pci_enable failed board #%d\n", brdnum);
 		goto probe_freebd;
 	}
@@ -273,15 +278,18 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	pci_set_master(pdev);
 	err = pci_reenable_device(pdev);
 	err = pci_set_dma_mask(pdev, DMA_BIT_MASK(64));
-	if (err) {
+	if (err)
+	{
 		printk("mic %d: ERROR DMA not available\n", brdnum);
 		goto probe_freebd;
 	}
 	err = pci_set_consistent_dma_mask(pdev, DMA_BIT_MASK(64));
-	if (err) {
+	if (err)
+	{
 		printk("mic %d: ERROR pci_set_consistent_dma_mask(64) %d\n", brdnum, err);
 		err = pci_set_consistent_dma_mask(pdev, DMA_BIT_MASK(32));
-		if (err) {
+		if (err)
+		{
 			printk("mic %d: ERROR pci_set_consistent_dma_mask(32) %d\n", brdnum, err);
 			goto probe_freebd;
 		}
@@ -291,7 +299,8 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	bd_info->bi_ctx.mmio.pa = pci_resource_start(pdev, DLDR_MMIO_BAR);
 	bd_info->bi_ctx.mmio.len = pci_resource_len(pdev, DLDR_MMIO_BAR);
 	if (request_mem_region(bd_info->bi_ctx.mmio.pa,
-	    bd_info->bi_ctx.mmio.len, "mic") == NULL) {
+	    bd_info->bi_ctx.mmio.len, "mic") == NULL)
+	{
 		printk("mic %d: failed to reserve mmio space\n", brdnum);
 		goto probe_freebd;
 	}
@@ -300,25 +309,31 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	bd_info->bi_ctx.aper.pa = pci_resource_start(pdev, DLDR_APT_BAR);
 	bd_info->bi_ctx.aper.len = pci_resource_len(pdev, DLDR_APT_BAR);
 	if (request_mem_region(bd_info->bi_ctx.aper.pa,
-	    bd_info->bi_ctx.aper.len, "mic") == NULL) {
+	    bd_info->bi_ctx.aper.len, "mic") == NULL)
+	{
 		printk("mic %d: failed to reserve aperture space\n", brdnum);
 		goto probe_relmmio;
 	}
 
 #ifdef CONFIG_PCI_MSI
-	if (mic_msi_enable){
+	if (mic_msi_enable)
+	{
 		for (i = 0; i < MIC_NUM_MSIX_ENTRIES; i ++)
+		{
 			bd_info->bi_msix_entries[i].entry = i;
+		}
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,8,0)
         err = pci_enable_msix(mic_ctx->bi_pdev, bd_info->bi_msix_entries, MIC_NUM_MSIX_ENTRIES);
 #else
         err = pci_enable_msix_exact(mic_ctx->bi_pdev, bd_info->bi_msix_entries, MIC_NUM_MSIX_ENTRIES);
 #endif
-		if (err == 0 ) {
+		if (err == 0 )
+		{
 			// Only support 1 MSIx for now
 			err = request_irq(bd_info->bi_msix_entries[0].vector,
 					  mic_irq_isr, 0, "mic", mic_ctx);
-			if (err != 0) {
+			if (err != 0)
+			{
 				printk("MIC: Error in request_irq %d\n", err);
 				goto probe_relaper;
 			}
@@ -328,7 +343,8 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 #endif
 
 	// TODO: this needs to be hardened and actually return errors
-	if ((err = adapter_init_device(mic_ctx)) != 0) {
+	if ((err = adapter_init_device(mic_ctx)) != 0)
+	{
 		printk("MIC: Adapter init device failed %d\n", err);
 		goto probe_relaper;
 	}
@@ -341,32 +357,39 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 			NULL, "mic%d", mic_ctx->bd_info->bi_ctx.bi_id);
 	err = sysfs_create_group(&mic_ctx->bd_info->bi_sysfsdev->kobj, &bd_attr_group);
 	mic_ctx->sysfs_state = sysfs_get_dirent(mic_ctx->bd_info->bi_sysfsdev->kobj.sd,
-#if (LINUX_VERSION_CODE > KERNEL_VERSION(2,6,35) && LINUX_VERSION_CODE < KERNEL_VERSION(3,14,0))
-				NULL,
-#endif
-				"state");
+							#if (LINUX_VERSION_CODE > KERNEL_VERSION(2,6,35) && LINUX_VERSION_CODE < KERNEL_VERSION(3,14,0))
+								NULL,
+							#endif
+								"state");
 
 	dev_set_drvdata(mic_ctx->bd_info->bi_sysfsdev, mic_ctx);
 
 	if (!mic_ctx->msie)
+	{
 		if ((err = request_irq(mic_ctx->bi_pdev->irq, mic_irq_isr,
-				       IRQF_SHARED, "mic", mic_ctx)) != 0) {
+				       IRQF_SHARED, "mic", mic_ctx)) != 0)
+		{
 			printk("MIC: Error in request_irq %d\n", err);
 			goto probe_unmapaper;
 		}
+	}
 
 	printk("mic: mic_probe adapter_probe start");
 	adapter_probe(&bd_info->bi_ctx);
 	printk("mic: mic_probe adapter_probe end");
 
-	if (mic_ctx->bi_psmi.enabled) {
+	if (mic_ctx->bi_psmi.enabled)
+	{
 		printk("mic: mic_probe create sysfs 0");
 		err = sysfs_create_group(&mic_ctx->bd_info->bi_sysfsdev->kobj,
 						&psmi_attr_group);
-		printk("mic: mic_probe create sysfs 1 %s", err);
+		//*	Dec 15,	2026	<MLS> Corrected printk format specifiers for integer errors.
+		printk("mic: mic_probe create sysfs 1 %d", err);
+//		printk("mic: mic_probe create sysfs 1 %s", err);
 		err = device_create_bin_file(mic_ctx->bd_info->bi_sysfsdev,
 						&mic_psmi_ptes_attr);
-		printk("mic: mic_probe create sysfs 2 %s", err);
+		printk("mic: mic_probe create sysfs 2 %d", err);
+//		printk("mic: mic_probe create sysfs 2 %s", err);
 	}
 	printk("mic: mic_probe adapter_wait_reset start");
 	adapter_wait_reset(mic_ctx);
@@ -376,14 +399,16 @@ mic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	list_add_tail(&bd_info->bi_list, &mic_data.dd_bdlist);
 	mic_data.dd_numdevs++;
 	printk("mic_probe %d:%d:%d as board #%d\n", pdev->bus->number,
-	       PCI_SLOT(pdev->devfn), PCI_FUNC(pdev->devfn), brdnum);
+	PCI_SLOT(pdev->devfn), PCI_FUNC(pdev->devfn), brdnum);
 	printk("mic: mic_probe end");
 	return 0;
 
 probe_unmapaper:
 	wait_event(mic_ctx->ioremapwq, mic_ctx->aper.va || mic_ctx->state == MIC_RESETFAIL);
 	if (mic_ctx->aper.va)
+	{
 		iounmap((void *)bd_info->bi_ctx.aper.va);
+	}
 	iounmap((void *)bd_info->bi_ctx.mmio.va);
 
 probe_relaper:
@@ -397,8 +422,8 @@ probe_freebd:
 	return err;
 }
 
-static void
-mic_remove(struct pci_dev *pdev)
+//*****************************************************************************
+static void mic_remove(struct pci_dev *pdev)
 {
 	int32_t brdnum;
 	bd_info_t *bd_info;
@@ -473,7 +498,9 @@ static const struct file_operations mic_fops = {
 	.owner  = THIS_MODULE,
 };
 
-static const struct dev_pm_ops pci_dev_pm_ops = {
+//*****************************************************************************
+static const struct dev_pm_ops pci_dev_pm_ops =
+{
 	.suspend = micpm_suspend,
 	.resume = micpm_resume,
 	.freeze = micpm_suspend,
@@ -484,10 +511,12 @@ static const struct dev_pm_ops pci_dev_pm_ops = {
 	.restore_noirq = micpm_resume_noirq,
 };
 
+//*****************************************************************************
 static struct notifier_block mic_pm_notifer = {
 	.notifier_call = micpm_notifier_block,
 };
 
+//*****************************************************************************
 static struct pci_device_id mic_pci_tbl[] = {
 #ifdef CONFIG_ML1OM
 	{ PCI_VENDOR_ID_INTEL,  PCI_DEVICE_ABR_2249, PCI_ANY_ID, PCI_ANY_ID,
@@ -545,8 +574,8 @@ mic_devnode(struct device *dev, MODE_T *mode)
 #undef MODE_T
 #endif
 
-static int __init
-mic_init(void)
+//*****************************************************************************
+static int __init	mic_init(void)
 {
 	int ret, i;
 

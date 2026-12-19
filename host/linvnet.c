@@ -207,8 +207,8 @@ static const struct net_device_ops veth_netdev_ops = {
 };
 #endif
 
-static void
-micveth_setup(struct net_device *dev)
+//*****************************************************************************
+static void	micveth_setup(struct net_device *dev)
 {
 #if LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,28)
 	dev->hard_start_xmit = micveth_xmit;
@@ -254,8 +254,8 @@ static struct rtnl_link_ops micveth_link_ops __read_mostly = {
 	.validate	= micveth_validate,
 };
 
-static int
-micveth_probe_int(micveth_info_t *veth_info, mic_ctx_t *mic_ctx)
+//*****************************************************************************
+static int	micveth_probe_int(micveth_info_t *veth_info, mic_ctx_t *mic_ctx)
 {
 	struct net_device *dev_veth;
 	ring_queue_t *queue;
@@ -352,8 +352,8 @@ static ssize_t show_veth(struct device *dev,
 			 struct device_attribute *attr, char *buf);
 DEVICE_ATTR(veth, S_IRUGO, show_veth, NULL);
 
-static int
-micveth_init_int(int num_bds, struct device *dev)
+//*****************************************************************************
+static int	micveth_init_int(int num_bds, struct device *dev)
 {
 	int bd;
 	int err = 0;
@@ -386,8 +386,8 @@ micveth_init_int(int num_bds, struct device *dev)
 	return err;
 }
 
-static void
-micveth_exit_int(void)
+//*****************************************************************************
+static void	micveth_exit_int(void)
 {
 	mic_ctx_t *mic_ctx = kmalloc(sizeof(mic_ctx_t), GFP_KERNEL);
 	micveth_info_t *veth_info;
@@ -435,19 +435,23 @@ micveth_exit_int(void)
 	kfree(micveth.lv_info);
 }
 
-static int
-micveth_start_int(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+static int	micveth_start_int(mic_ctx_t *mic_ctx)
 {
+micveth_info_t *veth_info;
+
 	printk("mic: CTP micveth_start_int init ");
-	micveth_info_t *veth_info = &micveth.lv_info[mic_ctx->bi_id];
+	veth_info = &micveth.lv_info[mic_ctx->bi_id];
 
 	// Eventuall (very soon) most of the descriptor allocation for a board will be done here
 	if (veth_info->vi_state != VETH_STATE_INITIALIZED)
+	{
 		return 0;
-
+	}
 	mutex_lock(&micveth.lv_state_mutex);
 
-	if (micveth.lv_pollstate == CLIENT_POLL_STOPPED) {
+	if (micveth.lv_pollstate == CLIENT_POLL_STOPPED)
+	{
 		schedule_delayed_work(&micveth.lv_poll, msecs_to_jiffies(MICVETH_CLIENT_TIMER_DELAY));
 		micveth.lv_pollstate = CLIENT_POLL_RUNNING;
 	}
@@ -464,7 +468,8 @@ micveth_start_int(mic_ctx_t *mic_ctx)
 	veth_info->vi_ring.ring.r_rx.rq_tail = 0;
 	veth_info->vi_state = VETH_STATE_LINKDOWN;
 
-	if (mic_vnet_mode == VNET_MODE_INTR) {
+	if (mic_vnet_mode == VNET_MODE_INTR)
+	{
 		snprintf(veth_info->vi_wqname, sizeof(veth_info->vi_wqname),
 			 "VNET INTR %d\n", mic_ctx->bi_id);
 		veth_info->vi_wq = create_singlethread_workqueue(veth_info->vi_wqname);
@@ -481,8 +486,8 @@ micveth_start_int(mic_ctx_t *mic_ctx)
 	return 0;
 }
 
-static void
-micveth_stop_int(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+static void	micveth_stop_int(mic_ctx_t *mic_ctx)
 {
 	micveth_info_t *veth_info = (micveth_info_t *)(mic_ctx->bi_vethinfo);
 
@@ -519,8 +524,8 @@ micveth_stop_int(mic_ctx_t *mic_ctx)
 }
 
 #define NO_SRATCHREGREAD_AFTER_CONNECT  1
-static void
-micveth_clientpoll(struct work_struct *work)
+//*****************************************************************************
+static void	micveth_clientpoll(struct work_struct *work)
 {
 	micveth_info_t *veth_info;
 	uint32_t transRingHi;
@@ -605,8 +610,8 @@ micveth_clientpoll(struct work_struct *work)
 		schedule_delayed_work(&micveth.lv_poll, msecs_to_jiffies(MICVETH_CLIENT_TIMER_DELAY));
 }
 
-static int
-micvnet_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
+//*****************************************************************************
+static int	micvnet_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
 {
 	micveth_info_t *veth_info;
 	veth_info = &micveth.lv_info[mic_ctx->bi_id];
@@ -614,15 +619,15 @@ micvnet_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
 	return 0;
 }
 
-void
-micveth_send_intr(micveth_info_t *veth_info)
+//*****************************************************************************
+void	micveth_send_intr(micveth_info_t *veth_info)
 {
 	mic_ctx_t *mic_ctx = veth_info->mic_ctx;
 	mic_send_vnet_intr(mic_ctx);
 }
 
-void
-_micveth_process_descriptors(micveth_info_t *veth_info)
+//*****************************************************************************
+void	_micveth_process_descriptors(micveth_info_t *veth_info)
 {
 	veth_ring_t *ring = &veth_info->vi_ring.ring;
 	ring_queue_t *rx_queue = &ring->r_rx;

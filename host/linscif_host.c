@@ -172,48 +172,96 @@ micscif_host_doorbell_intr_handler(mic_ctx_t *mic_ctx, int doorbell)
 }
 
 int micscif_setup_host_qp(mic_ctx_t *mic_ctx, struct micscif_dev *scifdev);
-
-void
-micscif_probe(mic_ctx_t *mic_ctx)
+//*****************************************************************************
+void	micscif_probe(mic_ctx_t *mic_ctx)
 {
+//*	Dec 15,	2026	<GPT> Moved declaration before executable statements.
+struct micscif_dev	*scifdev	=	&scif_dev[mic_ctx->bi_id + 1];
+
 	printk("mic: micscif_probe init");
-	struct micscif_dev *scifdev = &scif_dev[mic_ctx->bi_id + 1];
 
 	// The host needs to keep track of scif_dev interfaces for all boards in
-	// the system.  Host is node zero for MIC board 0 is SCIF node 1, etc.
+	// the system. Host is node zero for MIC board 0 is SCIF node 1, etc.
 	// This will need to become more dynamic if hot plug is supported
 
-	scifdev->sd_node = mic_ctx->bi_id + 1;
-	scifdev->sd_state = SCIFDEV_STOPPED;
-	scifdev->mm_sbox = mic_ctx->mmio.va + HOST_SBOX_BASE_ADDRESS;
+	scifdev->sd_node	=	mic_ctx->bi_id + 1;
+	scifdev->sd_state	=	SCIFDEV_STOPPED;
+	scifdev->mm_sbox	=	mic_ctx->mmio.va + HOST_SBOX_BASE_ADDRESS;
 
-	/* This workqueue thread will handle all card->host interrupt processing. */
+	// This workqueue thread will handle all card->host interrupt processing.
 	micscif_setup_interrupts(scifdev);
 
 	init_waitqueue_head(&scifdev->sd_mmap_wq);
 	init_waitqueue_head(&scifdev->sd_wq);
-	mutex_init (&scifdev->sd_lock);
+	mutex_init(&scifdev->sd_lock);
 	INIT_LIST_HEAD(&scifdev->sd_p2p);
 
 	init_waitqueue_head(&scifdev->sd_watchdog_wq);
+	//*	Dec 15,	2026	<MLS> Potentical bug, wrong sizeof()
 	snprintf(scifdev->sd_ln_wqname, sizeof(scifdev->sd_intr_wqname),
 			"SCIF LOSTNODE %d", scifdev->sd_node);
-	if (!(scifdev->sd_ln_wq =
-		__mic_create_singlethread_workqueue(scifdev->sd_ln_wqname)))
+
+	if (!(scifdev->sd_ln_wq = __mic_create_singlethread_workqueue(scifdev->sd_ln_wqname)))
+	{
 		printk(KERN_ERR "%s %d wq creation failed\n", __func__, __LINE__);
+	}
+
 	INIT_DELAYED_WORK(&scifdev->sd_watchdog_work, micscif_watchdog_handler);
-	/*
-	 * Register function for doorbell 0 which will
-	 * basically kick off the workqueue.
-	 */
+
+	// Register function for doorbell 0 which will
+	// basically kick off the workqueue.
+
 	printk("mic: micscif_probe mic_reg_irqhandler start");
 	mic_reg_irqhandler(mic_ctx, 0, "SCIF DoorBell 0",
 			   micscif_host_doorbell_intr_handler);
 	printk("mic: micscif_probe mic_reg_irqhandler end");
 }
+#if 0
+//* this need to be deleted
+		//*****************************************************************************
+		void micscif_probe_OLD(mic_ctx_t *mic_ctx)
+		{
+			printk("mic: micscif_probe init");
+			struct micscif_dev *scifdev = &scif_dev[mic_ctx->bi_id + 1];
 
-void
-micscif_start(mic_ctx_t *mic_ctx)
+			// The host needs to keep track of scif_dev interfaces for all boards in
+			// the system.  Host is node zero for MIC board 0 is SCIF node 1, etc.
+			// This will need to become more dynamic if hot plug is supported
+
+			scifdev->sd_node = mic_ctx->bi_id + 1;
+			scifdev->sd_state = SCIFDEV_STOPPED;
+			scifdev->mm_sbox = mic_ctx->mmio.va + HOST_SBOX_BASE_ADDRESS;
+
+			/* This workqueue thread will handle all card->host interrupt processing. */
+			micscif_setup_interrupts(scifdev);
+
+			init_waitqueue_head(&scifdev->sd_mmap_wq);
+			init_waitqueue_head(&scifdev->sd_wq);
+			mutex_init (&scifdev->sd_lock);
+			INIT_LIST_HEAD(&scifdev->sd_p2p);
+
+			init_waitqueue_head(&scifdev->sd_watchdog_wq);
+			snprintf(scifdev->sd_ln_wqname, sizeof(scifdev->sd_intr_wqname),
+					"SCIF LOSTNODE %d", scifdev->sd_node);
+			if (!(scifdev->sd_ln_wq = __mic_create_singlethread_workqueue(scifdev->sd_ln_wqname)))
+			{
+				printk(KERN_ERR "%s %d wq creation failed\n", __func__, __LINE__);
+			}
+			INIT_DELAYED_WORK(&scifdev->sd_watchdog_work, micscif_watchdog_handler);
+			/*
+			 * Register function for doorbell 0 which will
+			 * basically kick off the workqueue.
+			 */
+			printk("mic: micscif_probe mic_reg_irqhandler start");
+			mic_reg_irqhandler(mic_ctx, 0, "SCIF DoorBell 0",
+					   micscif_host_doorbell_intr_handler);
+			printk("mic: micscif_probe mic_reg_irqhandler end");
+		}
+#endif
+
+
+//*****************************************************************************
+void	micscif_start(mic_ctx_t *mic_ctx)
 {
 	struct micscif_dev *scifdev = &scif_dev[mic_ctx->bi_id + 1];
 

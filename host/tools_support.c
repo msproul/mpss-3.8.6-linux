@@ -73,8 +73,10 @@ mic_unpin_user_pages(struct page **pages, uint32_t nf_pages)
 	uint32_t j = 0;
 	uint32_t status = 0;
 	if (pages) {
-		for (j = 0; j < nf_pages; j++) {
-			if (pages[j]) {
+		for (j = 0; j < nf_pages; j++)
+		{
+			if (pages[j])
+			{
 				SetPageDirty(pages[j]);
 				page_cache_release(pages[j]);
 			}
@@ -85,8 +87,7 @@ mic_unpin_user_pages(struct page **pages, uint32_t nf_pages)
 	return status;
 }
 
-int
-mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *nf_pages, int32_t nr_pages)
+int	mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *nf_pages, int32_t nr_pages)
 {
 
 	int32_t status = 0;
@@ -101,8 +102,19 @@ mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *nf_p
 
 	// pin the user pages; use semaphores on linux for doing the same
 	down_read(&current->mm->mmap_sem);
-	*nf_pages = (int32_t)get_user_pages(current->mm, (uint64_t)data,
-			   PROT_WRITE, pages, NULL);
+	//*	Dec 15,	2026	<MLS> Working with chatGPT to get his working
+	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
+	//*	Dec 15,	2026	<GPT> Restored missing nr_pages argument and removed mm pointer.
+	//*	Dec 15,	2026	<GPT> Replaced PROT_WRITE with the correct FOLL_WRITE flag.
+	*nf_pages	=	get_user_pages(	(unsigned long)data,
+			   						nr_pages, FOLL_WRITE, pages, NULL);
+
+//	*nf_pages = (int32_t)get_user_pages(current->mm, (uint64_t)data,
+//
+
+//*	Dec 15,	2026	<GPT> Commented out remaining line of obsolete get_user_pages() call.
+//			   PROT_WRITE, pages, NULL);
+
 // CHECK IF BROKEN
 // og ctp
 //	*nf_pages = (int32_t)get_user_pages(current, current->mm, (uint64_t)data,
@@ -110,9 +122,10 @@ mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *nf_p
 	up_read(&current->mm->mmap_sem);
 
 	// compare if the no of final pages is equal to no of requested pages
-	if ((*nf_pages) < nr_pages) {
+	if ((*nf_pages) < nr_pages)
+	{
 		printk("%s failed to do _get_user_pages\n", __func__);
-		status = -EFAULT;
+		status	=	-EFAULT;
 		mic_unpin_user_pages(pages, *nf_pages);
 		return status;
 	}
@@ -122,25 +135,26 @@ mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *nf_p
 
 }
 
-int
-send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t len)
+//*****************************************************************************
+int	send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t len)
 {
-	int32_t status = 0;
-	uint8_t *mmio_va = mic_ctx->mmio.va;
-	sbox_scratch1_reg_t scratch1reg = {0};
-	sbox_scratch2_reg_t scratch2reg = {0};
-	uint32_t ret = 0;
-	void *src;
-	struct timeval t;
-	struct flash_stat *statbuf = NULL;
-	uint64_t temp;
-	uint32_t i = 0;
-	struct version_struct *verbuf = NULL;
-	int32_t offset = 0;
-	uint8_t cmddata = 0;
+int32_t status = 0;
+uint8_t *mmio_va = mic_ctx->mmio.va;
+sbox_scratch1_reg_t scratch1reg = {0};
+sbox_scratch2_reg_t scratch2reg = {0};
+uint32_t ret = 0;
+void *src;
+struct timeval t;
+struct flash_stat *statbuf = NULL;
+uint64_t temp;
+uint32_t i = 0;
+struct version_struct *verbuf = NULL;
+int32_t offset = 0;
+uint8_t cmddata = 0;
 
 	scratch1reg.bits.status = FLASH_CMD_INVALID;
-	switch (type) {
+	switch (type)
+	{
 	case FLASH_CMD_READ:
 
 		/*
@@ -173,19 +187,22 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		 * address where the flash image resides
 		 */
 		offset = scratch2reg.bits.image_addr << 12 ;
-		if (len == 0) {
+		if (len == 0)
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 
-		if (len > (mic_ctx->aper.len - offset)) {
+		if (len > (mic_ctx->aper.len - offset))
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 		src = mic_ctx->aper.va + offset;
 
 		temp = copy_to_user(data, src, len);
-		if (temp > 0) {
+		if (temp > 0)
+		{
 			printk("error while copy to user \n");
 			status = -EFAULT;
 			goto exit;
@@ -220,13 +237,15 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		mic_send_bootstrap_intr(mic_ctx);
 
 		/* poll for completion */
-		while(scratch1reg.bits.status != FLASH_CMD_COMPLETED) {
+		while(scratch1reg.bits.status != FLASH_CMD_COMPLETED)
+		{
 			ret = SBOX_READ(mmio_va, SBOX_SCRATCH1);
 			scratch1reg.value = ret;
 			msleep(1);
 			i++;
 			printk("Looping for status (time = %d ms)\n", i);
-			if(i > 3000) {
+			if(i > 3000)
+			{
 				status = -ETIME;
 				goto exit;
 			}
@@ -235,12 +254,14 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 
 		src = mic_ctx->aper.va + RASMM_DEFAULT_OFFSET;
 
-		if (len == 0) {
+		if (len == 0)
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 		verbuf = kmalloc(len, GFP_KERNEL);
-		if (!verbuf) {
+		if (!verbuf)
+		{
 			status = -ENOMEM;
 			goto exit;
 		}
@@ -255,16 +276,19 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		printk("mfg verbuf is : %d\n", *((int*)(&verbuf->mfg_ver)));
 
 		temp = copy_to_user(data, verbuf, len);
-		if(temp > 0) {
+		if(temp > 0)
+		{
 			printk("error while copy to user \n");
 			status = -EFAULT;
-			if(verbuf) {
+			if(verbuf)
+			{
 				kfree(verbuf);
 			}
 			goto exit;
 		}
 
-		if(verbuf) {
+		if(verbuf)
+		{
 			kfree(verbuf);
 		}
 
@@ -277,17 +301,20 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		 * For the write command, we provide the offset for writing.
 		 * GTT is set to 64MB and offset = 0.
 		 */
-		if (len > (mic_ctx->aper.len - RASMM_DEFAULT_OFFSET)) {
+		if (len > (mic_ctx->aper.len - RASMM_DEFAULT_OFFSET))
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 		src = mic_ctx->aper.va + RASMM_DEFAULT_OFFSET;
-		if (len == 0) {
+		if (len == 0)
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 		temp = copy_from_user(src, data, len);
-		if (temp > 0) {
+		if (temp > 0)
+		{
 			printk("error while copying from user \n");
 			status = -EFAULT;
 			goto exit;
@@ -309,17 +336,21 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 
 	case RAS_CMD_CORE_DISABLE:
 	case RAS_CMD_CORE_ENABLE:
-		if (copy_from_user(&cmddata, data, sizeof(cmddata))) {
+		if (copy_from_user(&cmddata, data, sizeof(cmddata)))
+		{
 			status = -EFAULT;
 			goto exit;
 		}
 		scratch1reg.bits.cmd_data = cmddata;
-		if (cmddata > MAX_CORE_INDEX) {
+		if (cmddata > MAX_CORE_INDEX)
+		{
 			printk("Parameter given is greater than physical core index\n");
 			status = -EINVAL;
 			goto exit;
 		}
-
+		//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
+		// fall through
+		
 	case RAS_CMD:
 	case RAS_CMD_INJECT_REPAIR:
 	case RAS_CMD_ECC_DISABLE:
@@ -344,16 +375,19 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		 * Flash Write function as currently implemented.
 		 * The other functions are expected to complete almost instantly
 		 */
-		if(len != sizeof(struct flash_stat)) {
+		if(len != sizeof(struct flash_stat))
+		{
 			status = -EINVAL;
 			goto exit;
 		}
-		if (len == 0) {
+		if (len == 0)
+		{
 			status = -EINVAL;
 			goto exit;
 		}
 		statbuf = kmalloc(len, GFP_KERNEL);
-		if(!statbuf) {
+		if(!statbuf)
+		{
 			status = -ENOMEM;
 			goto exit;
 		}
@@ -368,16 +402,19 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 		statbuf->mm_debug = scratch1reg.bits.mm_debug;
 
 		temp = copy_to_user(data, statbuf, len);
-		if(temp > 0) {
+		if(temp > 0)
+		{
 			printk("Error copying data to user buffer\n");
 			status = -EFAULT;
-			if(statbuf) {
+			if(statbuf)
+			{
 				kfree(statbuf);
 			}
 			goto exit;
 		}
 
-		if(statbuf) {
+		if(statbuf)
+		{
 			kfree(statbuf);
 		}
 
@@ -394,32 +431,36 @@ send_flash_cmd(mic_ctx_t *mic_ctx, MIC_FLASH_CMD_TYPE type, void *data, uint32_t
 	return status;
 }
 
+//*****************************************************************************
 int get_cardside_mem(mic_ctx_t *mic_ctx, uint64_t start, uint64_t size, void *dest)
 {
-	int32_t status = 0;
-	uint64_t len;
-	uint64_t dest_pa;
-	struct dma_channel *ch = NULL;
-	int flags = 0;
-	int poll_cookie;
-	int i, next_page;
-	int j;
-	uint64_t num_pages;
-	uint64_t card_pa;
-	int32_t nf_pages = 0;
-	uint64_t nr_pages = 0;
-	struct page **pages = NULL;
-	void *pg_virt_add;
-	unsigned long t = jiffies;
-	int dma_ret = 0;
-	card_pa = start;
-	len = size;
+int32_t status = 0;
+uint64_t len;
+uint64_t dest_pa;
+struct dma_channel *ch = NULL;
+int flags = 0;
+int poll_cookie;
+int i, next_page;
+int j;
+uint64_t num_pages;
+uint64_t card_pa;
+int32_t nf_pages = 0;
+uint64_t nr_pages = 0;
+struct page **pages = NULL;
+void *pg_virt_add;
+unsigned long t = jiffies;
+int dma_ret = 0;
+card_pa = start;
+len = size;
 
 	if (len % PAGE_SIZE)
+	{
 		nr_pages = (len >> PAGE_SHIFT) + 1;
+	}
 	else
+	{
 		nr_pages = len >> PAGE_SHIFT;
-
+	}
 	flags |= DO_DMA_POLLING;
 	num_pages = len / PAGE_SIZE;
 	next_page = 0;
@@ -439,21 +480,25 @@ int get_cardside_mem(mic_ctx_t *mic_ctx, uint64_t start, uint64_t size, void *de
 	if (status)
 		goto exit;
 
-	while ((dma_ret = allocate_dma_channel(mic_ctx->dma_handle, &ch)) != 0) {
-			if (dma_ret == -ENODEV) {
-				printk("No device present\n");
-				status = -ENODEV;
-				goto put_ref;
-			}
-			msleep(1);
-			if (time_after(jiffies,t + NODE_ALIVE_TIMEOUT)) {
-				printk("dma channel allocation error\n");
-				status = -EBUSY;
-				goto put_ref;
-			}
+	while ((dma_ret = allocate_dma_channel(mic_ctx->dma_handle, &ch)) != 0)
+	{
+		if (dma_ret == -ENODEV)
+		{
+			printk("No device present\n");
+			status = -ENODEV;
+			goto put_ref;
+		}
+		msleep(1);
+		if (time_after(jiffies,t + NODE_ALIVE_TIMEOUT))
+		{
+			printk("dma channel allocation error\n");
+			status = -EBUSY;
+			goto put_ref;
+		}
 	}
 
-	for(j = 0; j < num_pages; j++) {
+	for(j = 0; j < num_pages; j++)
+	{
 		i = 0;
 		pg_virt_add = lowmem_page_address(pages[j]);
 		/* get card side address */
@@ -462,19 +507,28 @@ int get_cardside_mem(mic_ctx_t *mic_ctx, uint64_t start, uint64_t size, void *de
 		/* do dma and keep polling for completion */
 		poll_cookie = do_dma(ch, flags, card_pa + next_page, dest_pa, PAGE_SIZE, NULL);
 		pr_debug("Poll cookie %d\n", poll_cookie);
-		if (0 > poll_cookie) {
+		if (0 > poll_cookie)
+		{
 			printk("Error programming the dma descriptor\n");
 			status = poll_cookie;
 			goto put_ref;
-		} else if (-2 == poll_cookie) {
+		}
+		else if (-2 == poll_cookie)
+		{
 			printk( "Copy was done successfully, check for validity\n");
-		} else if(-1 != poll_cookie) {
-			while (i < 10000 && 1 != poll_dma_completion(poll_cookie, ch)) {
+		}
+		else if(-1 != poll_cookie)
+		{
+			while (i < 10000 && 1 != poll_dma_completion(poll_cookie, ch))
+			{
 				i++;
 			}
-			if (i == 10000) {
+			if (i == 10000)
+			{
 				printk("DMA timed out \n");
-			} else {
+			}
+			else
+			{
 				pr_debug("DMA SUCCESS at %d\n", i);
 				/* increment by PAGE_SIZE on DMA SUCCESS to transfer next page */
 				next_page = next_page + PAGE_SIZE;

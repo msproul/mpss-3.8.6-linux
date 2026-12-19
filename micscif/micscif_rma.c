@@ -85,6 +85,7 @@ static void scif_mmu_notifier_release(struct mmu_notifier *mn,
 	return;
 }
 
+//*****************************************************************************
 static void scif_mmu_notifier_invalidate_range(struct mmu_notifier *mn,
 				struct mm_struct *mm,
 				unsigned long start, unsigned long end)
@@ -98,15 +99,17 @@ static void scif_mmu_notifier_invalidate_range(struct mmu_notifier *mn,
 	return;
 }
 
+//*****************************************************************************
 static int scif_mmu_notifier_invalidate_range_start(struct mmu_notifier *mn,
 				       const struct mmu_notifier_range *range)
 {
-	struct endpt *ep;
-	unsigned long start, end;
+struct rma_mmu_notifier	*mmn;
+struct endpt *ep;
+unsigned long start, end;
+
 	start = range->start;
 	end = range->end;
 
-	struct rma_mmu_notifier	*mmn;
 	mmn = container_of(mn, struct rma_mmu_notifier, ep_mmu_notifier);
 	ep = mmn->ep;
 	micscif_rma_destroy_tcw(mmn, ep, true, (uint64_t)start, (uint64_t)(end - start));
@@ -114,6 +117,7 @@ static int scif_mmu_notifier_invalidate_range_start(struct mmu_notifier *mn,
 	return 0;
 }
 
+//*****************************************************************************
 static void scif_mmu_notifier_invalidate_range_end(struct mmu_notifier *mn,
 				     const struct mmu_notifier_range *range)
 {
@@ -963,58 +967,66 @@ int micscif_unregister_window(struct reg_range_t *window)
 	might_sleep();
 	BUG_ON(!mutex_is_locked(&ep->rma_info.rma_lock));
 
-	switch (window->unreg_state) {
-	case OP_IDLE:
+	switch (window->unreg_state)
 	{
-		window->unreg_state = OP_IN_PROGRESS;
-		send_msg = true;
-		/* fall through */
-	}
-	case OP_IN_PROGRESS:
-	{
-		get_window_ref_count(window, 1);
-		mutex_unlock(&ep->rma_info.rma_lock);
-		if (send_msg && (err = micscif_send_scif_unregister(ep, window))) {
-			window->unreg_state = OP_COMPLETED;
-			goto done;
+		case OP_IDLE:
+		{
+			window->unreg_state = OP_IN_PROGRESS;
+			send_msg = true;
 		}
+		//*	Dec 15,	2026	<GPT> Moved fallthrough comment outside braces.
+		// fall through
+
+		case OP_IN_PROGRESS:
+		{
+			get_window_ref_count(window, 1);
+			mutex_unlock(&ep->rma_info.rma_lock);
+			if (send_msg && (err = micscif_send_scif_unregister(ep, window)))
+			{
+				window->unreg_state = OP_COMPLETED;
+				goto done;
+			}
 retry:
-		err = wait_event_timeout(window->unregwq, 
-			window->unreg_state != OP_IN_PROGRESS, NODE_ALIVE_TIMEOUT);
-		if (!err && scifdev_alive(ep))
-			goto retry;
-		if (!err) {
-			err = -ENODEV;
-			window->unreg_state = OP_COMPLETED;
-			printk(KERN_ERR "%s %d err %d\n", __func__, __LINE__, err);
-		}
-		if (err > 0)
-			err = 0;
+			err = wait_event_timeout(window->unregwq, window->unreg_state != OP_IN_PROGRESS, NODE_ALIVE_TIMEOUT);
+			if (!err && scifdev_alive(ep))
+			{
+				goto retry;
+			}
+			if (!err)
+			{
+				err = -ENODEV;
+				window->unreg_state = OP_COMPLETED;
+				printk(KERN_ERR "%s %d err %d\n", __func__, __LINE__, err);
+			}
+			if (err > 0)
+				err = 0;
 done:
-		mutex_lock(&ep->rma_info.rma_lock);
-		put_window_ref_count(window, 1);
-		break;
-	}
-	case OP_FAILED:
-	{
-		if (!scifdev_alive(ep)) {
-			err = -ENODEV;
-			window->unreg_state = OP_COMPLETED;
+			mutex_lock(&ep->rma_info.rma_lock);
+			put_window_ref_count(window, 1);
+			break;
 		}
-		break;
-	}
-	case OP_COMPLETED:
-		break;
-	default:
-		/* Invalid opcode? */
-		BUG_ON(1);
+		case OP_FAILED:
+		{
+			if (!scifdev_alive(ep))
+			{
+				err = -ENODEV;
+				window->unreg_state = OP_COMPLETED;
+			}
+			break;
+		}
+		case OP_COMPLETED:
+			break;
+		default:
+			/* Invalid opcode? */
+			BUG_ON(1);
 	}
 
 	if (OP_COMPLETED == window->unreg_state &&
 			window->ref_count)
 		put_window_ref_count(window, window->nr_pages);
 
-	if (!window->ref_count) {
+	if (!window->ref_count)
+	{
 		atomic_inc(&ep->rma_info.tw_refcount);
 		atomic_add_return((int32_t)window->nr_pages, &ep->rma_info.tw_total_pages);
 		list_del(&window->list_member);
@@ -1023,11 +1035,15 @@ done:
 		window->offset_freed = true;
 		mutex_unlock(&ep->rma_info.rma_lock);
 		if ((!!(window->pinned_pages->map_flags & SCIF_MAP_KERNEL))
-			&& scifdev_alive(ep)) {
+			&& scifdev_alive(ep))
+		{
 			drain_dma_intr(ep->rma_info.dma_chan);
-		} else {
+		}
+		else
+		{
 			if (!__scif_dec_pinned_vm_lock(window->mm,
-						  window->nr_pages, 1)) {
+						  window->nr_pages, 1))
+			{
 				__scif_release_mm(window->mm);
 				window->mm = NULL;
 			}

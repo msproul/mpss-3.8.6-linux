@@ -36,22 +36,38 @@
 #include <linux/fdtable.h>
 
 #ifndef VIRTIO_RING_F_EVENT_IDX  /* virtio_ring.h of rhel6.0 does not define */
-#define VIRTIO_RING_F_EVENT_IDX		29
+	#define VIRTIO_RING_F_EVENT_IDX		29
 #endif
 #include "mic_common.h"
 #include "mic/micveth_dma.h"
 #include "vhost.h"
 #include "mic/mic_virtio.h"
 
-#define SECTOR_SHIFT		9
-#define SECTOR_SIZE		(1UL << SECTOR_SHIFT)
-#define VIRTIO_BLK_QUEUE_SIZE		128
+//*	Dec 15,	2026	<GPT> Avoid redefinition of kernel sector constants.
+#ifndef SECTOR_SHIFT
+	#define SECTOR_SHIFT	9
+#endif
+
+#ifndef SECTOR_SIZE
+	#define SECTOR_SIZE		(1UL << SECTOR_SHIFT)
+#endif
+
+#define VIRTIO_BLK_QUEUE_SIZE	128
 #define DISK_SEG_MAX			(VIRTIO_BLK_QUEUE_SIZE - 2)
+
+
+
+//#define SECTOR_SHIFT			9
+//#define SECTOR_SIZE				(1UL << SECTOR_SHIFT)
+//#define VIRTIO_BLK_QUEUE_SIZE	128
+//#define DISK_SEG_MAX			(VIRTIO_BLK_QUEUE_SIZE - 2)
 
 #define VHOST_BLK_VQ_MAX 1
 #define WQNAME_SIZE 16
 
-struct vhost_blk {
+//*****************************************************************************
+struct vhost_blk
+{
 	struct vhost_dev dev;
 	struct vhost_virtqueue vqs[VHOST_BLK_VQ_MAX];
 	struct vhost_poll poll[VHOST_BLK_VQ_MAX];
@@ -64,7 +80,9 @@ struct vhost_blk {
 	struct file *virtblk_file;
 };
 
-struct vhost_blk_io {
+//*****************************************************************************
+struct vhost_blk_io
+{
 	struct list_head list;
 	struct work_struct work;
 	struct vhost_blk *blk;
@@ -82,8 +100,8 @@ struct vhost_blk_io {
 static LIST_HEAD(write_queue);
 static LIST_HEAD(read_queue);
 
-static void
-cleanup_vblk_workqueue(struct vhost_blk_io *vbio, struct vhost_virtqueue *vq)
+//*****************************************************************************
+static void	cleanup_vblk_workqueue(struct vhost_blk_io *vbio, struct vhost_virtqueue *vq)
 {
 	struct list_head single, *head, *node, *tmp;
 	int need_free;
