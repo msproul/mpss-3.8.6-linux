@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<HTML lang="en">
+<HEAD>
+	<META charset="UTF-8">
+	<TITLE>MPSS 3.8.6 - Build and Installation</TITLE>
+</HEAD>
+<BODY BGCOLOR="#000000" TEXT="#FFFFFF" LINK="#80C0FF"
+	VLINK="#C0A0FF" ALINK="#FFFFFF">
+<H1>Building and installing the MPSS 3.8.6 Linux driver</H1>
+<P>Intel Xeon Phi Knights Corner (KNC) PCIe coprocessors
+<P>Mark Sproul — https://github.com/msproul/mpss-3.8.6-linux
+<P>Updated December 20, 2026
+<H2>1. Tested configuration</H2>
+<P>This repository contains the host-side Linux kernel driver for Intel Xeon Phi Knights
+Corner coprocessors. It is based on Intel MPSS 3.8.6 and the work of Julia Longtin and
+the other upstream contributors.
+<TABLE BORDER="1" CELLPADDING="8">
+	<TR><TH>Component</TH><TH>Tested configuration</TH></TR>
+	<TR><TD>Host operating system</TD><TD>Ubuntu 20.04 LTS, 64-bit x86</TD></TR>
+	<TR><TD>Host kernel</TD><TD><CODE>5.4.0-42-generic</CODE> (unmodified Ubuntu
+	kernel)</TD></TR>
+	<TR><TD>Coprocessor</TD><TD>Intel Xeon Phi 7120P, Knights Corner (KNC)</TD></TR>
+	<TR><TD>Driver</TD><TD>MPSS 3.8.6, patched for Linux 5.4</TD></TR>
+	<TR><TD>Host kernel module</TD><TD><CODE>mic.ko</CODE></TD></TR>
+	<TR><TD>Coprocessor architecture</TD><TD>K1OM</TD></TR>
+	<TR><TD>Coprocessor kernel</TD><TD><CODE>2.6.38.8+mpss3.8.6</CODE></TD></TR>
+</TABLE>
+<P>The driver was successfully compiled without errors or compiler warnings, installed,
+and used with physical 7120P hardware in December 2026. The coprocessor booted its own
+Linux operating system and was accessible via SSH.
+<P>The hardware test was on December 15, 2026. The published Makefile and repository
+were reviewed on December 20, 2026 (main, commit
+<CODE>1ff11471812e43d76d671ec53ffb7caec8e238e5</CODE>). Later revisions have not
+necessarily been tested on hardware.
+<P>Other Knights Corner models and other kernel versions may work, but they are not
+claimed as tested here. These instructions are not for Knights Landing (KNL), which uses
+different software.
+<P><strong>Important:</strong> The known-working host kernel is an old Ubuntu kernel.
+Use it on an appropriately isolated development machine, not as a recommendation for a
+current internet-facing production system.
+<H2>2. What this repository provides</H2>
+<P>The repository builds the host kernel module and includes its kernel development
+headers, device rules and configuration files.
+<P>It does not provide the entire Intel MPSS distribution. To actually boot a Xeon Phi,
+the host also requires matching MPSS 3.8.6 userspace software and the Knights Corner
+boot files.
+<P>Building the module does not require the Intel C compiler or the K1OM cross-compiler.
+Those compilers are for writing applications that run on the coprocessor, not for
+building this x86 host driver.
+<H2>3. Hardware and BIOS preparation</H2>
+<P>Before installing the driver:
+<UL>
+	<LI>Install the Xeon Phi PCIe card in a compatible host.
+	<LI>Use the correct auxiliary power connections and sufficient PSU capacity.
+	<LI>Supply adequate forced airflow through the 7120P's passive heatsink.
+	<LI>Enable <strong>Above 4G Decoding</strong> in the host BIOS/UEFI.
+</UL>
+<P>The tested machine used Above 4G Decoding for PCIe memory allocation.
+<P>After booting Linux, confirm that the card is enumerated:
+<PRE>
+lspci -nn | grep -iE 'Xeon Phi|co-processor|coprocessor'
+</PRE>
+<P>The output should include an Intel Xeon Phi coprocessor. A PCIe listing is necessary
+but does not confirm that the driver is installed or that the coprocessor has booted.
+<P>If the hardware does not appear in PCIe enumeration, resolve the hardware or BIOS
+problem before attempting the driver build.
+<H2>4. Select the host kernel</H2>
+<P>Check the running kernel and architecture:
+<PRE>
+uname -r
+uname -m
+</PRE>
+<P>The tested results are:
+<PRE>
+5.4.0-42-generic
+x86_64
+</PRE>
+<P>Ubuntu 20.04 installations may boot kernels other than this one, especially
+installations that use the HWE kernel series. Merely installing Ubuntu 20.04 does not
+guarantee Linux 5.4.0-42 is running.
+<P>If the known-working kernel is already installed, reboot and select <strong>Advanced
+options for Ubuntu</strong> in GRUB, then select <strong>Ubuntu, with Linux
+5.4.0-42-generic</strong>. Use the normal entry, not recovery mode.
+<P>If it is not installed, check package availability:
+<PRE>
+apt-cache policy linux-image-5.4.0-42-generic
+apt-cache policy linux-headers-5.4.0-42-generic
+</PRE>
+<P>If the exact packages are available from a trusted Ubuntu archive, install the
+matching kernel, modules and headers:
+<PRE>
+sudo apt install linux-image-5.4.0-42-generic \
+    linux-modules-5.4.0-42-generic \
+    linux-modules-extra-5.4.0-42-generic \
+    linux-headers-5.4.0-42-generic
+</PRE>
+<P>This is a suggested package installation command, conditional on availability. The
+exact old packages may no longer be available from normal Ubuntu package mirrors. Do not
+substitute unrelated headers or an untrusted kernel download.
+<P>Keep the existing bootable kernel installed. If the system uses other out-of-tree
+drivers, such as NVIDIA, make sure they support the selected kernel. On the test host,
+NVIDIA DKMS required attention after the kernel change; that was separate from the MPSS
+driver.
+<P>After selecting the kernel in GRUB, repeat <CODE>uname -r</CODE> before proceeding.
+<H2>5. Install the build dependencies</H2>
+<P>Run these commands on the <strong>host</strong>, not on the Xeon Phi:
+<PRE>
+sudo apt update
+sudo apt install git build-essential pciutils linux-headers-$(uname -r)
+</PRE>
+<P>For a kernel module, the important package is the header package matching the kernel
+returned by <CODE>uname -r</CODE>. The generic headers metapackage by itself can install
+headers for a different kernel.
+<P>Verify that the headers are available:
+<PRE>
+ls -ld /lib/modules/$(uname -r)/build
+test -f /lib/modules/$(uname -r)/build/Makefile && echo "Headers found"
+</PRE>
+<P>If the second command prints nothing, stop and correct the missing header
+installation.
+<H2>6. Obtain the source code</H2>
+<P>From the directory where you normally keep source repositories:
+<PRE>
+git clone https://github.com/msproul/mpss-3.8.6-linux.git
+cd mpss-3.8.6-linux
+</PRE>
+<P>Confirm you are in the repository root:
+<PRE>
+ls -l Makefile Kbuild .mpss-metadata
+git rev-parse HEAD
+</PRE>
+<P>Record the Git commit ID along with your kernel version when reporting a build or
+runtime problem.
+<P>This source already includes the Linux 5.4 driver corrections; no separate patch
+application or Linux kernel source modification is needed.
+<H2>7. Build the host driver</H2>
+<P>From the repository root, run:
+<PRE>
+make MIC_CARD_ARCH=k1om
+</PRE>
+<P>Do not run the build as root. The Makefile uses the running kernel's build directory:
+<PRE>
+/lib/modules/<running-kernel>/build
+</PRE>
+<P>The <CODE>MIC_CARD_ARCH=k1om</CODE> variable selects the host-side Knights Corner
+driver. Do not omit it from the build command.
+<P>For the tested configuration, compilation completed successfully, producing
+<CODE>mic.ko</CODE> with no errors or compiler warnings.
+<P>Check the resulting file and module information:
+<PRE>
+ls -lh mic.ko
+modinfo ./mic.ko
+</PRE>
+<P>The <CODE>vermagic</CODE> field must begin with the target kernel release,
+<CODE>5.4.0-42-generic</CODE> in the tested configuration.
+<P>Do not install a module if compilation failed. If switching kernels, use a fresh
+source checkout for the new build rather than reusing compiled objects from a different
+kernel.
+<H2>8. Install the host driver</H2>
+<P>Remain in the top-level directory of the same built source tree.
+<P>On an existing running MPSS installation, first arrange downtime and stop
+applications using the coprocessor. Do not try to replace an active kernel module while
+the card is performing work.
+<P>The tested installation command was:
+<PRE>
+sudo make install
+</PRE>
+<P>The top-level Makefile runs three installation targets:
+<TABLE BORDER="1" CELLPADDING="8">
+	<TR><TH>Target</TH><TH>Purpose</TH></TR>
+	<TR><TD><CODE>modules_install</CODE></TD><TD>Installs the built kernel module using
+	Linux Kbuild</TD></TR>
+	<TR><TD><CODE>conf_install</CODE></TD><TD>Installs device configuration/rules</TD></TR>
+	<TR><TD><CODE>kdev_install</CODE></TD><TD>Installs <CODE>scif.symvers</CODE> and kernel
+	development headers</TD></TR>
+</TABLE>
+<P>The separate <CODE>dev_install</CODE> target is not part of the default install.
+<H3>Important Makefile detail</H3>
+<P>Use <CODE>MIC_CARD_ARCH=k1om</CODE> when <strong>building</strong>, but do not pass
+that setting to the unmodified <CODE>install</CODE> target. The current Makefile's
+architecture specific configuration branch references <CODE>mic.modules</CODE>, which is
+not present in the published repository. Passing the variable to that target can
+therefore cause installation to fail.
+<P>If <CODE>MIC_CARD_ARCH</CODE> is already present in your shell environment, use:
+<PRE>
+sudo make install MIC_CARD_ARCH=
+</PRE>
+<P>The Makefile also defaults its configuration path to <CODE>/usr/local/etc</CODE>. Its
+default installation copies the udev rules to
+<CODE>/usr/local/etc/udev/rules.d/50-udev-mic.rules</CODE>, rather than Ubuntu's normal
+local udev rules directory under <CODE>/etc/udev/rules.d</CODE>.
+<P>If the MPSS userspace package has not supplied the device rules, review
+<CODE>udev-mic.rules</CODE> and your system's existing rules before installing an
+additional copy under <CODE>/etc/udev/rules.d</CODE>. This legacy file grants broad
+access to the SCIF and control devices and contains a Red Hat-specific network action;
+do not blindly apply it on a multi-user or production system. Automatic installation of
+the rules under Ubuntu has not been separately tested.
+<P>Check the installed module:
+<PRE>
+sudo depmod -a
+modinfo -n mic
+</PRE>
+<P>The displayed path should be beneath <CODE>/lib/modules/$(uname -r)/</CODE>. Kbuild
+chooses the precise module installation directory.
+<P>Check that the installed module matches the running kernel:
+<PRE>
+modinfo -F vermagic mic
+uname -r
+</PRE>
+<H2>9. Load and verify the driver</H2>
+<P>For a fresh installation:
+<PRE>
+sudo modprobe mic
+lsmod | grep '^mic'
+</PRE>
+<P>Check the kernel messages and the card's PCIe driver binding:
+<PRE>
+sudo dmesg | grep -iE 'mic|xeon phi' | tail -60
+lspci -nnk | grep -iA3 'Xeon Phi'
+</PRE>
+<P>The module should load without a kernel crash or PCIe resource errors. Look for the
+MIC driver associated with the Xeon Phi PCIe device.
+<P>Inspect the MIC class devices:
+<PRE>
+ls -l /sys/class/mic
+</PRE>
+<P>The first detected coprocessor is normally called <CODE>mic0</CODE>.
+<P>If there was already an older module loaded when installing, reboot into the same
+kernel before testing the newly installed module.
+<P>At this point the kernel driver is installed. The next steps require the MPSS
+userspace and boot files; the card does not boot simply because <CODE>mic.ko</CODE> is
+loaded.
+<H2>10. Install the matching MPSS userspace</H2>
+<P>This section records the separate components used in the successful Ubuntu 20.04
+installation. It is not yet a fully validated, from-scratch package installation recipe.
+<P>Obtain the original Intel <CODE>mpss-3.8.6-linux.tar</CODE> distribution through a
+trusted archive or a previously verified copy. A community archive reference is listed
+at the end of this document.
+<P>The following components are relevant to booting and controlling KNC:
+<TABLE BORDER="1" CELLPADDING="8">
+	<TR><TH>Package or component</TH><TH>Purpose</TH></TR>
+	<TR><TD><CODE>mpss-daemon</CODE></TD><TD><CODE>mpssd</CODE>, <CODE>micctrl</CODE>,
+	configuration support</TD></TR>
+	<TR><TD><CODE>libscif0</CODE></TD><TD>Host SCIF communication library</TD></TR>
+	<TR><TD><CODE>mpss-boot-files</CODE></TD><TD>Coprocessor Linux kernel and initial
+	filesystem</TD></TR>
+	<TR><TD><CODE>mpss-core</CODE></TD><TD>Additional MPSS base components</TD></TR>
+	<TR><TD><CODE>mpss-sdk-k1om</CODE></TD><TD>Optional application cross-development
+	SDK</TD></TR>
+</TABLE>
+<P>Use MPSS <strong>3.8.6</strong>, not MPSS version 4.
+<P>Do not install the original prebuilt Intel kernel module RPM over the patched
+<CODE>mic.ko</CODE>. The original module is for an older host kernel and is replaced by
+the module built in Sections 6–8.
+<P>Unpack the original distribution to a separate working directory:
+<PRE>
+tar -tvf mpss-3.8.6-linux.tar | more
+tar -xvf mpss-3.8.6-linux.tar
+</PRE>
+<P>Inspect the resulting archive for the components listed above. The original RPMs may
+be inside subdirectories.
+<H3>Staging the RPM payloads</H3>
+<P>The following is a reconstruction of the extraction step, not a new validated clean
+installation. On Ubuntu, install the extraction tools:
+<PRE>
+sudo apt install rpm2cpio cpio
+</PRE>
+<P>Create an empty working directory named <CODE>mpss-userspace</CODE> and copy only the
+three matching 3.8.6 x86_64 RPMs (daemon, libscif0 and boot files) into it. Enter that
+directory. Verify that each pattern below matches exactly one RPM before extracting its
+payload:
+<PRE>
+ls -l mpss-daemon-3.8.6-*.x86_64.rpm libscif0-3.8.6-*.x86_64.rpm
+ls -l mpss-boot-files-3.8.6-*.x86_64.rpm
+</PRE>
+<P>Extract each RPM as an ordinary user; these commands stage files in the working
+directory, not in the host system directories.
+<PRE>
+rpm2cpio mpss-daemon-3.8.6-*.x86_64.rpm | cpio -idmv
+</PRE>
+<PRE>
+rpm2cpio libscif0-3.8.6-*.x86_64.rpm | cpio -idmv
+</PRE>
+<PRE>
+rpm2cpio mpss-boot-files-3.8.6-*.x86_64.rpm | cpio -idmv
+</PRE>
+<P>For trusted Intel package files, the dynamic linker dependencies can be checked in
+the staged tree before installing anything:
+<PRE>
+LD_LIBRARY_PATH="$PWD/usr/lib64" ldd usr/sbin/micctrl
+LD_LIBRARY_PATH="$PWD/usr/lib64" ldd usr/sbin/mpssd
+</PRE>
+<P>On the tested Ubuntu machine, the MPSS userspace RPMs were extracted rather than
+installing the original distribution's RPM kernel packages. The files were staged in a
+directory named <CODE>mpss-userspace</CODE>. The important verified locations were:
+<TABLE BORDER="1" CELLPADDING="8">
+	<TR><TH>File or directory</TH><TH>Location</TH></TR>
+	<TR><TD>MPSS daemon</TD><TD><CODE>/usr/sbin/mpssd</CODE></TD></TR>
+	<TR><TD>MPSS control tool</TD><TD><CODE>/usr/sbin/micctrl</CODE></TD></TR>
+	<TR><TD>Password helper</TD><TD><CODE>/usr/sbin/micctrl_passwd</CODE></TD></TR>
+	<TR><TD>MPSS per-card configuration</TD><TD><CODE>/etc/mpss/</CODE></TD></TR>
+	<TR><TD>Host SCIF and MPSS configuration
+	libraries</TD><TD><CODE>/usr/local/lib/</CODE></TD></TR>
+	<TR><TD>Knights Corner boot files</TD><TD><CODE>/usr/share/mpss/boot/</CODE></TD></TR>
+</TABLE>
+<P>The extracted boot directory contained:
+<PRE>
+bzImage-knightscorner
+System.map-knightscorner
+initramfs-knightscorner
+</PRE>
+<P>After copying the libraries to the tested host's library directory, the dynamic
+linker cache was updated.
+<P>Verify the required programs, dependencies and boot files:
+<PRE>
+command -v micctrl
+command -v mpssd
+</PRE>
+<PRE>
+ldd /usr/sbin/micctrl
+ldd /usr/sbin/mpssd
+</PRE>
+<P>No required library should be reported as <CODE>not found</CODE>. Check
+<CODE>libmpssconfig.so.0</CODE> and <CODE>libscif</CODE> in particular.
+<PRE>
+ls -l /usr/share/mpss/boot/
+ls -ld /etc/mpss
+</PRE>
+<P>If gathering the Intel package payload manually, Ubuntu provides
+<CODE>rpm2cpio</CODE> and <CODE>cpio</CODE> for staged extraction. That is preferable to
+blindly installing a Red Hat RPM onto Ubuntu. Review package contents, dependencies,
+ownership, configuration files and service scripts before installing them into system
+directories.
+<P>A packaged or converted MPSS userspace installation is another approach, but neither
+a clean conversion procedure nor a universal systemd service file is being claimed as
+tested by this repository.
+<H2>11. Initialize and boot the coprocessor</H2>
+<P>With the module loaded and the matching MPSS userspace installed, inspect the card
+status:
+<PRE>
+sudo micctrl --status
+</PRE>
+<P>Before the card is booted, the tested system reported:
+<PRE>
+mic0: ready
+</PRE>
+<P>For a <strong>new</strong> installation that has no existing card configuration,
+initialize the defaults:
+<PRE>
+sudo micctrl --initdefaults
+</PRE>
+<P>Review the resulting configuration files in <CODE>/etc/mpss</CODE> before starting
+the card. Existing configured cards should not be reinitialized unnecessarily.
+<P>For the tested installation, rebuilding the RAM filesystem for the first card
+produced <CODE>/var/mpss/mic0.image.gz</CODE> (approximately 23 MB):
+<PRE>
+sudo micctrl --updateramfs -v mic0
+</PRE>
+<P>This step depends on the MPSS boot image and root filesystem being installed
+correctly. The first card is called <CODE>mic0</CODE>; adjust the name for additional
+cards.
+<P>If the userspace installation provides a working MPSS service, start it:
+<PRE>
+sudo service mpss start
+</PRE>
+<P>Check the status:
+<PRE>
+sudo micctrl --status
+</PRE>
+<P>The successful state is:
+<PRE>
+mic0: online
+</PRE>
+<P>If the card remains in the ready state with the daemon running, the MPSS boot command
+is:
+<PRE>
+sudo micctrl --boot mic0
+</PRE>
+<P>Wait for the boot to complete, then check the status again.
+<P>Note that the driver-only repository does not install an MPSS service unit or the
+daemon. If <CODE>service mpss start</CODE> cannot find the service, the MPSS userspace
+installation is incomplete. Configure the original MPSS 3.8.6 userspace service for your
+host distribution; do not confuse a missing daemon with a failure of
+<CODE>mic.ko</CODE>.
+<P>The December 2026 single-card setup also encountered a legacy SSH RSA1 key generation
+issue. The MPSS image and key setup had to be adjusted to work with the newer host SSH
+tools. Do not weaken the host's global SSH security settings. The exact key/setup
+commands are not yet documented here.
+<H2>12. Verify actual coprocessor operation</H2>
+<P>A functional test requires more than PCIe enumeration and a loaded kernel module.
+After MPSS reports the card online, connect via SSH using the configured account:
+<PRE>
+ssh mic0
+</PRE>
+<P>On the coprocessor, perform these checks:
+<PRE>
+uname -r
+uname -m
+</PRE>
+<P>The tested Xeon Phi reported:
+<PRE>
+2.6.38.8+mpss3.8.6
+k1om
+</PRE>
+<P>Additional useful checks on the card are:
+<PRE>
+grep -c '^processor' /proc/cpuinfo
+free -m
+</PRE>
+<P>Record the actual available logical processors and memory, rather than assuming the
+maximum hardware configuration from the model number.
+<P>The host and coprocessor run different Linux kernels. The
+<CODE>5.4.0-42-generic</CODE> kernel is the Ubuntu x86 host kernel;
+<CODE>2.6.38.8+mpss3.8.6</CODE> is the Linux kernel running on the K1OM coprocessor
+itself.
+<P>Successful SSH access and correct K1OM kernel identification confirm that the host
+driver, MPSS boot process and host-to-card network path are functioning.
+<H2>13. Troubleshooting</H2>
+<TABLE BORDER="1" CELLPADDING="8">
+	<TR><TH>Symptom</TH><TH>What to investigate</TH></TR>
+	<TR><TD>No device in <CODE>lspci</CODE></TD><TD>Power, seating, BIOS, Above 4G Decoding
+	and PCIe resources</TD></TR>
+	<TR><TD>Missing kernel build directory</TD><TD>Install headers for the exact running
+	kernel</TD></TR>
+	<TR><TD>Compilation errors involving kernel APIs</TD><TD>Confirm Linux 5.4.0-42 and
+	patched repository revision</TD></TR>
+	<TR><TD><CODE>mic.modules</CODE> missing during install</TD><TD>Do not pass
+	<CODE>MIC_CARD_ARCH=k1om</CODE> to the install target</TD></TR>
+	<TR><TD><CODE>modprobe: Module mic not found</CODE></TD><TD>Verify installation path
+	and rerun <CODE>depmod</CODE></TD></TR>
+	<TR><TD>Invalid module format</TD><TD>Compare module vermagic against <CODE>uname
+	-r</CODE></TD></TR>
+	<TR><TD>Module signature/key rejection</TD><TD>Check Secure Boot policy and arrange
+	proper module signing</TD></TR>
+	<TR><TD>Loaded driver but no <CODE>mic0</CODE></TD><TD>Inspect PCIe binding, kernel
+	logs and resource allocation</TD></TR>
+	<TR><TD><CODE>micctrl</CODE> not found</TD><TD>Install the separate MPSS 3.8.6
+	userspace</TD></TR>
+	<TR><TD>Missing <CODE>libscif</CODE> or <CODE>libmpssconfig</CODE></TD><TD>Verify MPSS
+	library installation and linker cache</TD></TR>
+	<TR><TD><CODE>mic0: ready</CODE>, not online</TD><TD>Review boot files, MPSS
+	configuration and daemon logs</TD></TR>
+	<TR><TD><CODE>mic0: online</CODE> but SSH fails</TD><TD>Check MIC network
+	configuration, user and SSH keys</TD></TR>
+	<TR><TD>NVIDIA stops working after changing kernels</TD><TD>Check NVIDIA DKMS status
+	for the selected kernel</TD></TR>
+</TABLE>
+<P>For a DKMS problem, useful diagnostic commands are:
+<PRE>
+dkms status
+uname -r
+</PRE>
+<P>If Secure Boot rejects the module, see the <a
+href="https://wiki.ubuntu.com/UEFI/SecureBoot">Ubuntu Secure Boot documentation</a>. Do
+not assume a module-signature rejection means the source failed to compile.
+<P>A separate kernel build is needed whenever the host kernel ABI changes. This
+repository's manual installation is not an automatic DKMS installation. Linux versions
+other than the tested one require separate validation.
+<H2>14. Driver changes and provenance</H2>
+<P>The Linux 5.4 compatibility corrections include:
+<UL>
+	<LI>Updating calls to <code>get_user_pages()</code> in <code>micscif_api.c</code> and
+	<code>tools_support.c</code> for the Linux 5.4 API.
+	<LI>Restoring the correct start address, page count, and write-access flags in the
+	page-pinning calls, including use of <code>FOLL_WRITE</code>.
+	<LI>Correcting integer format specifiers in kernel logging.
+	<LI>Correcting misleading indentation and conditional braces.
+	<LI>Correcting declaration placement, fallthrough annotations, unused variables and
+	variable-length array warnings.
+</UL>
+<P>See <a href="editHistory.txt">editHistory.txt</a> and the repository's commit history
+for the recorded edits. The source remains based on Intel's original MPSS code and the
+community port maintained by Julia Longtin.
+<H2>15. Reporting a problem</H2>
+<P>When opening a GitHub issue, include:
+<UL>
+	<LI>Linux distribution and release.
+	<LI>Host kernel release from <code>uname -r</code> and architecture.
+	<LI>Xeon Phi model and the relevant <code>lspci -nnk</code> output.
+	<LI>Git commit ID from <code>git rev-parse HEAD</code>.
+	<LI>The command used for building and the complete relevant build error.
+	<LI>Module information from <code>modinfo mic</code>, if installed.
+	<LI>MIC-related kernel log messages.
+	<LI>MPSS userspace version and output from <code>micctrl --status</code>, if available.
+</UL>
+<P>Do not include private SSH keys, passwords, or other credentials.
+<H2>References</H2>
+<UL>
+	<LI><a href="https://github.com/msproul/mpss-3.8.6-linux">MPSS 3.8.6 Linux driver
+	repository</a>
+	<LI><a href="Makefile">Published Makefile</a>
+	<LI><a href="https://github.com/julialongtin/mpss-modules">Original community source:
+	Julia Longtin</a>
+	<LI><a
+	href="https://github.com/msproul/mpss-3.8.6-linux/commit/67bdf569">Driver
+	correction commit</a>
+	<LI><a href="https://jjkeijser.github.io/mpss/">Jan Just Keijser's MPSS notes</a>
+	<LI><a href="https://github.com/TheUnproductive/xeon-phi-mpss-mirror">Community MPSS
+	archival reference</a> (third-party archival reference; verify any archive before use).
+</UL>
+<P>See <a href="COPYING">COPYING</a> and <a href="LICENSE">LICENSE</a> for the
+repository license.
+</BODY>
+</HTML>

@@ -34,7 +34,7 @@
  */
 
 //*****************************************************************************
-//*	Dec 20,	2026	<MLS> Old code deleted
+//*	Dec 20,	2026	<MLS> Old code deleted (load_command_line_OLD)
 //*****************************************************************************
 
 /* contains code to download uos on MIC card */

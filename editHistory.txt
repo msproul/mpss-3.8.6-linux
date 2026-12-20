@@ -16,23 +16,23 @@ tools_support.c:107      	//*	Dec 15,	2026	<GPT> Restored missing nr_pages argum
 tools_support.c:108      	//*	Dec 15,	2026	<GPT> Replaced PROT_WRITE with the correct FOLL_WRITE flag.
 tools_support.c:115      	//*	Dec 15,	2026	<GPT> Commented out remaining line of obsolete get_user_pages() call.
 tools_support.c:351      	//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
-uos_download.c:93        	//*	Dec 15,	2026	<GPT> Commented out unused static variable.
-uos_download.c:249       	//*	Dec 15,	2026	<MLS> Added missing braces to conditional calculation.
-uos_download.c:685       	//*	Dec 15,	2026	<GPT> Moved declarations before executable statements.
-uos_download.c:686       	//*	Dec 15,	2026	<GPT> Added braces to all conditional statements.
-uos_download.c:845       	//*	Dec 15,	2026	<MLS> This needs to be deleted
+uos_download.c:97        	//*	Dec 15,	2026	<GPT> Commented out unused static variable.
+uos_download.c:253       	//*	Dec 15,	2026	<MLS> Added missing braces to conditional calculation.
+uos_download.c:689       	//*	Dec 15,	2026	<GPT> Moved declarations before executable statements.
+uos_download.c:690       	//*	Dec 15,	2026	<GPT> Added braces to all conditional statements.
+uos_download.c:37        	//*	Dec 20,	2026	<MLS> Old code deleted (load_command_line_OLD)
 History Comments found   = 22 in 57 files
-Total lines              = 52728
-Total comment Lines      = 2770 (5.3%)
-Total comments           = 2915 (5.5%)
+Total lines              = 52605
+Total comment Lines      = 2769 (5.3%)
+Total comments           = 2914 (5.5%)
 Total history comments   = 22 (0.0%)
 Total C files            = 57
 Total C++ files          = 0
 Total CU files           = 0
 Total H files            = 0
-Preprocssor cnt          = 2737
-Total SLOC               = 43464
-Total SLOC-Logical       = 37041
+Preprocssor cnt          = 2727
+Total SLOC               = 43358
+Total SLOC-Logical       = 36941
 Programmer comment summary
 GPT             =   16 (72.7%)
 MLS             =    6 (27.3%)
