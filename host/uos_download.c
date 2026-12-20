@@ -33,6 +33,10 @@
  * intellectual property rights is granted herein.
  */
 
+//*****************************************************************************
+//*	Dec 20,	2026	<MLS> Old code deleted
+//*****************************************************************************
+
 /* contains code to download uos on MIC card */
 
 #include "mic_common.h"
@@ -842,134 +846,7 @@ char		*buf			=	NULL;
 	return 0;
 }
 
-//*	Dec 15,	2026	<MLS> This needs to be deleted
-#if 0
-			//*****************************************************************************
-			int	load_command_line_OLD(mic_ctx_t *mic_ctx, uint64_t uos_cmd_offset)
-			{
-			void *cmd_line_va = mic_ctx->aper.va + uos_cmd_offset;
-			uint32_t cmdlen = 0;
-			char *buf = NULL;
-				printk("mic: load_command_line init");
-				printk("mic: CTP load_command_line init");
-			#if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
-				struct board_info *bi = mic_ctx->bd_info;
-			#endif
 
-			#ifdef USE_VCONSOLE
-				micvcons_t *vcons = &mic_ctx->bi_vcons;
-				dma_addr_t vc_hdr_dma_addr = 0;
-			#endif
-
-				/*
-				 * mic_ctx->boot_mem will also be set in IOCTL to boot the card in restricted memory
-				 * FIXME::This code is added to keep the backward compatibility with IOCTLs
-				 */
-				if (mic_ctx->bi_family == FAMILY_KNC)
-					if (mic_ctx->boot_mem == 0 || mic_ctx->boot_mem > mic_ctx->aper.len >> 20)
-						mic_ctx->boot_mem = (uint32_t)(mic_ctx->aper.len >> 20);
-				if (!(buf = kzalloc(MIC_CMDLINE_BUFSIZE, GFP_KERNEL))) {
-					printk(KERN_ERR "failed to allocate %d bytes for uOS command line\n", 
-							MIC_CMDLINE_BUFSIZE);
-					return -ENOMEM;
-				}
-
-				cmdlen = snprintf(buf, MIC_CMDLINE_BUFSIZE, "card=%d vnet=%s scif_id=%d scif_addr=0x%llx",
-							mic_ctx->bi_id, mic_vnet_modes[mic_vnet_mode],
-							mic_ctx->bi_id + 1, mic_ctx->bi_scif.si_pa);
-
-				if (mic_vnet_mode == VNET_MODE_DMA) {
-					struct micvnet_info *vnet_info = mic_ctx->bi_vethinfo;
-					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-						" vnet_addr=0x%llx", vnet_info->vi_rp_phys);
-				}
-
-			#ifdef USE_VCONSOLE
-				if (vcons->dc_enabled)
-					vc_hdr_dma_addr = vcons->dc_hdr_dma_addr;
-
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-					" vcons_hdr_addr=0x%llx", vc_hdr_dma_addr);
-			#endif
-
-			#if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,34)) || defined(RHEL_RELEASE_CODE)
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen, " virtio_addr=0x%llx",
-							mic_ctx_map_single(mic_ctx, bi->bi_virtio, sizeof(struct vb_shared)));
-			#endif
-
-				if (mic_ctx->boot_mem)
-					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-								 " mem=%dM", mic_ctx->boot_mem);
-				mic_ctx->boot_mem = 0;
-
-				if (mic_ctx->ramoops_size)
-					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-						" ramoops_size=%d ramoops_addr=0x%llx",
-						mic_ctx->ramoops_size, mic_ctx->ramoops_pa[0]);
-
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-					" p2p=%d p2p_proxy=%d", mic_p2p_enable, mic_p2p_proxy_enable);
-
-				if (mic_ctx->bi_family == FAMILY_KNC)
-					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-						" etc_comp=%lld", mic_ctx->etc_comp);
-
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-					" reg_cache=%d", mic_reg_cache_enable);
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-					" ulimit=%d", mic_ulimit_check);
-				cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-					" huge_page=%d", mic_huge_page_enable);
-				if (mic_crash_dump_enabled)
-					cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-						" crashkernel=1M@80M");
-				/*
-				 * Limitations in the Intel Jaketown and Ivytown platforms require SCIF
-				 * to proxy P2P DMA read transfers in order to convert them into a P2P DMA
-				 * write for better performance. The SCIF module on MIC needs the
-				 * numa node the MIC is connected to on the host to make decisions
-				 * about whether to proxy P2P DMA reads or not based on whether the two MIC
-				 * devices are connected to the same QPI/socket/numa node or not.
-				 * The assumption here is that a socket/QPI will have a unique
-				 * numa node number.
-				 */
-				pr_debug("CPU family = %d, CPU model = %d\n", boot_cpu_data.x86, boot_cpu_data.x86_model);
-
-				if (mic_p2p_proxy_enable && (boot_cpu_data.x86==6) &&
-					(boot_cpu_data.x86_model == 45 || boot_cpu_data.x86_model == 62)) {
-					int numa_node = dev_to_node(&mic_ctx->bi_pdev->dev);
-					if (-1 != numa_node) {
-						if (boot_cpu_data.x86_model == 45)
-							ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_JKT;
-						if (boot_cpu_data.x86_model == 62)
-							ms_info.mi_proxy_dma_threshold = SCIF_PROXY_DMA_THRESHOLD_IVT;
-						cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-							" numa_node=%d", numa_node);
-						cmdlen += snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-							" p2p_proxy_thresh=%lld", ms_info.mi_proxy_dma_threshold);
-					}
-				}
-
-				if (mic_ctx->sysfs_info.cmdline != NULL)
-					snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-							   " %s", mic_ctx->sysfs_info.cmdline);
-				else
-					snprintf(buf + cmdlen, MIC_CMDLINE_BUFSIZE - cmdlen,
-							   " hostname=mic%d ipaddr=171.31.%d.2 quiet console=ttyS0,115200n8",
-							   mic_ctx->bi_id, mic_ctx->bi_id + 1);
-
-				memcpy_toio(cmd_line_va, buf, strlen(buf) + 1);
-
-				if (mic_ctx->sysfs_info.kernel_cmdline != NULL)
-					kfree(mic_ctx->sysfs_info.kernel_cmdline);
-
-				if ((mic_ctx->sysfs_info.kernel_cmdline = kmalloc(strlen(buf) + 1, GFP_KERNEL)) != NULL)
-					strcpy(mic_ctx->sysfs_info.kernel_cmdline, buf);
-
-				kfree(buf);
-				return 0;
-			}
-#endif
 
 /*
   DESCRIPTION:: method responsible for programming scratch register with uos image size
