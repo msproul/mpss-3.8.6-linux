@@ -18,6 +18,9 @@ on actual Intel Xeon Phi 7120P hardware.
 The source is based on Julia Longtin's mpss-modules repository:
 https://github.com/julialongtin/mpss-modules
 
+The tar file (mpss-3.8.6-linux.tar) referrenced in the install instructions
+can be found in the resources section of this repository
+
 The original README is reproduced unchanged below.
 
 ---
