@@ -7,11 +7,14 @@ Tested on a Xeon Phi 7120P with:
 - Ubuntu 24.04, Linux kernel 7.0.0-44-generic
 - Ubuntu 20.04, Linux kernel 5.4.0-42-generic
 
-The current release should compile for both Kernel version 7.0.0.
+The current release should compile for both Kernel version 7.0.0 and Kernel version 5.4.0.
 The 7.0.0 version has been tested with a 7120P runnng Ubuntu 24.04.
 
 This release also compiles for Kernel version 5.4.0, testing it on actual hardware is pending.
 
+Testing on other boards in the series is planned as I acquire them.
+
+Feel free to contact me with issues or questions.
 
 **Mark Sproul**  
 **Email:** msproul@skychariot.com
