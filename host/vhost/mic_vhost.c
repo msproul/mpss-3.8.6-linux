@@ -417,7 +417,8 @@ static unsigned next_desc(struct vring_desc *desc)
 	/* Make sure compiler knows to grab that: we don't want it changing! */
 	/* We will use the result as an index in an array, so most
 	 * architectures only need a compiler barrier here. */
-	read_barrier_depends();
+	//*	Dec 30,	2026	<CDX> Use a read barrier on kernels without dependency barriers.
+	smp_rmb();
 
 	return next;
 }

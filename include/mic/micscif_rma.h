@@ -833,7 +833,12 @@ static __always_inline void *scif_zalloc(size_t size)
 	if (!align)
 		return NULL;
 
+	//*	Dec 30,	2026	<CDX> MAX_PAGE_ORDER is the highest allocatable order on newer kernels.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,5,0)
+	if (align <= (1UL << (MAX_PAGE_ORDER + PAGE_SHIFT)))
+#else
 	if (align <= (1 << (MAX_ORDER + PAGE_SHIFT - 1)))
+#endif
 		if ((ret = (void*)__get_free_pages(GFP_KERNEL | __GFP_ZERO,
 						get_order(align))))
 			goto done;
@@ -916,18 +921,31 @@ static inline int __scif_dec_pinned_vm_lock(struct mm_struct *mm,
 {
 	if (mm && nr_pages && mic_ulimit_check) {
 		if (try_lock) {
+			//*	Dec 30,	2026	<CDX> The mmap semaphore was renamed mmap_lock in Linux 5.8.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
+			if (!down_write_trylock(&mm->mmap_lock)) {
+#else
 			if (!down_write_trylock(&mm->mmap_sem)) {
+#endif
 				return -1;
 			}
 		} else {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
+			down_write(&mm->mmap_lock);
+#else
 			down_write(&mm->mmap_sem);
+#endif
 		}
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 1, 0))
 		atomic64_sub(nr_pages, &mm->pinned_vm);
 #else
 		mm->locked_vm -= nr_pages;
 #endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
+		up_write(&mm->mmap_lock);
+#else
 		up_write(&mm->mmap_sem);
+#endif
 	}
 	return 0;
 }

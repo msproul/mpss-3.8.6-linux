@@ -57,21 +57,31 @@ void micscif_rma_destroy_tcw(struct rma_mmu_notifier *mmn,
 #ifdef CONFIG_MMU_NOTIFIER
 static void scif_mmu_notifier_release(struct mmu_notifier *mn,
 			struct mm_struct *mm);
+//*	Dec 30,	2026	<CDX> Linux 7.0 removed the legacy invalidate_range callback.
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 // OG CTP BROKE FIX
 static void scif_mmu_notifier_invalidate_range(struct mmu_notifier *mn,
 				struct mm_struct *mm,
 				unsigned long start, unsigned long end);
+#endif
 static int scif_mmu_notifier_invalidate_range_start(struct mmu_notifier *mn,
 				      const struct mmu_notifier_range *range);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 static void scif_mmu_notifier_invalidate_range_end(struct mmu_notifier *mn,
 				     const struct mmu_notifier_range *range);
+#endif
 static const struct mmu_notifier_ops scif_mmu_notifier_ops = {
 	.release = scif_mmu_notifier_release,
 	.clear_flush_young = NULL,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 	.change_pte = NULL,/*TODO*/
 	.invalidate_range = scif_mmu_notifier_invalidate_range,
+#endif
 	.invalidate_range_start = scif_mmu_notifier_invalidate_range_start,
-	.invalidate_range_end = scif_mmu_notifier_invalidate_range_end};
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
+	.invalidate_range_end = scif_mmu_notifier_invalidate_range_end
+#endif
+};
 
 static void scif_mmu_notifier_release(struct mmu_notifier *mn,
 			struct mm_struct *mm)
@@ -86,6 +96,7 @@ static void scif_mmu_notifier_release(struct mmu_notifier *mn,
 }
 
 //*****************************************************************************
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 static void scif_mmu_notifier_invalidate_range(struct mmu_notifier *mn,
 				struct mm_struct *mm,
 				unsigned long start, unsigned long end)
@@ -98,6 +109,7 @@ static void scif_mmu_notifier_invalidate_range(struct mmu_notifier *mn,
 	pr_debug("%s address 0x%lx\n", __func__, start);
 	return;
 }
+#endif
 
 //*****************************************************************************
 static int scif_mmu_notifier_invalidate_range_start(struct mmu_notifier *mn,
@@ -107,6 +119,13 @@ struct rma_mmu_notifier	*mmn;
 struct endpt *ep;
 unsigned long start, end;
 
+	//*	Dec 30,	2026	<CDX> Ask the MM to retry if this invalidation cannot block.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	if (!mmu_notifier_range_blockable(range))
+	{
+		return -EAGAIN;
+	}
+#endif
 	start = range->start;
 	end = range->end;
 
@@ -118,6 +137,7 @@ unsigned long start, end;
 }
 
 //*****************************************************************************
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 static void scif_mmu_notifier_invalidate_range_end(struct mmu_notifier *mn,
 				     const struct mmu_notifier_range *range)
 {
@@ -125,6 +145,7 @@ static void scif_mmu_notifier_invalidate_range_end(struct mmu_notifier *mn,
 	pr_debug("%s\n", __func__);
 	return;
 }
+#endif
 #endif
 
 #ifdef CONFIG_MMU_NOTIFIER
@@ -412,13 +433,25 @@ int micscif_destroy_pinned_pages(struct scif_pinned_pages *pinned_pages)
 	for (j = 0; j < pinned_pages->nr_pages; j++) {
 		if (pinned_pages->pages[j]) {
 			if (!kernel) {
+				//*	Dec 30,	2026	<CDX> Match long-term DMA pins with the correct unpin operation.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+				if (writeable)
+				{
+					set_page_dirty_lock(pinned_pages->pages[j]);
+				}
+#else
 				if (writeable)
 					SetPageDirty(pinned_pages->pages[j]);
+#endif
 #ifdef RMA_DEBUG
 				BUG_ON(!page_count(pinned_pages->pages[j]));
 				BUG_ON(atomic_long_sub_return(1, &ms_info.rma_pin_cnt) < 0);
 #endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+				unpin_user_page(pinned_pages->pages[j]);
+#else
 				page_cache_release(pinned_pages->pages[j]);
+#endif
 			}
 		}
 	}
@@ -750,9 +783,19 @@ void micscif_destroy_remote_lookup(struct endpt *ep, struct reg_range_t *window)
 			i += NR_PHYS_ADDR_IN_PAGE, j++) {
 			if (window->dma_addr_lookup.lookup &&
 				window->dma_addr_lookup.lookup[j]) {
+				//*	Dec 30,	2026	<CDX> Match the page mapping with a page unmap on the host.
+#ifndef _MIC_SCIF_
+				if (!is_self_scifdev(ep->remote_dev))
+				{
+					mic_ctx_t *mic_ctx = get_per_dev_ctx(ep->remote_dev->sd_node - 1);
+					mic_unmap_page(mic_ctx->bi_id, mic_ctx->bi_pdev,
+						window->dma_addr_lookup.lookup[j], PAGE_SIZE);
+				}
+#else
 				unmap_from_aperture(
 				window->dma_addr_lookup.lookup[j],
 				ep->remote_dev, PAGE_SIZE);
+#endif
 			}
 		}
 		if (window->dma_addr_lookup.offset) {
@@ -1548,6 +1591,14 @@ int micscif_rma_copy(scif_epd_t epd, off_t loffset, void *addr, size_t len,
 	flags &= ~SCIF_RMA_USECACHE;
 #endif
 #ifndef _MIC_SCIF_
+//*	Dec 30,	2026	<CDX> Avoid caching until Linux 7.0 invalidation races are resolved.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	if (flags & SCIF_RMA_USECACHE)
+	{
+		pr_warn_once("SCIF: registration caching is disabled on Linux 7.0 pending invalidation review\n");
+		flags &= ~SCIF_RMA_USECACHE;
+	}
+#endif
 #ifdef CONFIG_ML1OM
 	/* Use DMA Copies even if CPU copy is requested on KNF MIC from Host */
 	if (flags & SCIF_RMA_USECPU) {

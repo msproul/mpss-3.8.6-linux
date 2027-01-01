@@ -1695,7 +1695,12 @@ scif_user_send(scif_epd_t epd, void *msg, int len, int flags)
 	int sent_len = 0;
 	char *tmp;
 	int loop_len;
-	int chunk_len = min(len, (1 << (MAX_ORDER + PAGE_SHIFT - 1)));;
+	//*	Dec 30,	2026	<CDX> Newer kernels name the maximum page order directly.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,5,0)
+	int chunk_len = min(len, (1 << (MAX_PAGE_ORDER + PAGE_SHIFT)));
+#else
+	int chunk_len = min(len, (1 << (MAX_ORDER + PAGE_SHIFT - 1)));
+#endif
 	pr_debug("SCIFAPI send (U): ep %p %s\n", ep, scif_ep_states[ep->state]);
 
 	if (!len)
@@ -1760,7 +1765,12 @@ scif_user_recv(scif_epd_t epd, void *msg, int len, int flags)
 	int recv_len = 0;
 	char *tmp;
 	int loop_len;
-	int chunk_len = min(len, (1 << (MAX_ORDER + PAGE_SHIFT - 1)));;
+	//*	Dec 30,	2026	<CDX> Newer kernels name the maximum page order directly.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,5,0)
+	int chunk_len = min(len, (1 << (MAX_PAGE_ORDER + PAGE_SHIFT)));
+#else
+	int chunk_len = min(len, (1 << (MAX_ORDER + PAGE_SHIFT - 1)));
+#endif
 	pr_debug("SCIFAPI recv (U): ep %p %s\n", ep, scif_ep_states[ep->state]);
 
 	if (!len)
@@ -2023,16 +2033,32 @@ __scif_pin_pages(void *addr, size_t len, int *out_prot,
 		prot |= SCIF_PROT_WRITE;
 retry:
 		mm = current->mm;
+		//*	Dec 30,	2026	<CDX> Keep page accounting under the renamed mmap lock.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+		mmap_write_lock(mm);
+#else
 		down_write(&mm->mmap_sem);
+#endif
 		if (ulimit) {
 			err = __scif_check_inc_pinned_vm(mm, nr_pages);
 			if (err) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+				mmap_write_unlock(mm);
+#else
 				up_write(&mm->mmap_sem);
+#endif
 				pinned_pages->nr_pages = 0;
 				goto error_unmap;
 			}
 		}
 
+//*	Dec 30,	2026	<CDX> Registered windows require long-term DMA pins on Linux 7.0.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+		mmap_write_unlock(mm);
+		pinned_pages->nr_pages = pin_user_pages_unlocked((unsigned long)addr,
+			nr_pages, pinned_pages->pages,
+			FOLL_LONGTERM | ((prot & SCIF_PROT_WRITE) ? FOLL_WRITE : 0));
+#else
 //*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
 //*	Dec 15,	2026	<GPT> Restored starting address and write protection flags.
 		pinned_pages->nr_pages	=	get_user_pages(
@@ -2064,6 +2090,7 @@ retry:
 				pinned_pages->vma);
 */
 		up_write(&mm->mmap_sem);
+#endif
 		if (nr_pages == pinned_pages->nr_pages) {
 #ifdef RMA_DEBUG
 			atomic_long_add_return(nr_pages, &ms_info.rma_pin_cnt);
@@ -2080,7 +2107,14 @@ retry:
 				/* Roll back any pinned pages */
 				for (i = 0; i < pinned_pages->nr_pages; i++) {
 					if (pinned_pages->pages[i])
+					{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+						unpin_user_page(pinned_pages->pages[i]);
+						pinned_pages->pages[i] = NULL;
+#else
 						page_cache_release(pinned_pages->pages[i]);
+#endif
+					}
 				}
 				prot &= ~SCIF_PROT_WRITE;
 				try_upgrade = false;
@@ -3077,14 +3111,23 @@ scif_mmap(struct vm_area_struct *vma, scif_epd_t epd)
 	 * the VMA is actually backed by physical pages in the remote
 	 * node's physical memory and not via a struct page.
 	 */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0))
+//*	Dec 30,	2026	<CDX> Update VMA flags through the current kernel interface.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	vm_flags_set(vma, VM_DONTCOPY | VM_DONTEXPAND | VM_DONTDUMP | VM_PFNMAP);
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0))
 	vma->vm_flags |= VM_DONTCOPY | VM_DONTEXPAND | VM_DONTDUMP | VM_PFNMAP;
 #else
 	vma->vm_flags |= VM_DONTCOPY | VM_DONTEXPAND | VM_RESERVED | VM_PFNMAP;
 #endif
 
 	if (!is_self_scifdev(ep->remote_dev))
+	{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+		vm_flags_set(vma, VM_IO);
+#else
 		((vma)->vm_flags) |= VM_IO;
+#endif
+	}
 
 	/* Map this range of windows */
 	if ((err = micscif_rma_list_mmap(window,

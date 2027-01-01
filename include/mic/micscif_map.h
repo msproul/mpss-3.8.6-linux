@@ -198,17 +198,18 @@ map_page_into_aperture(phys_addr_t *out_offset,
 		bid = dev->sd_node - 1;
 		hwdev = get_per_dev_ctx(bid)->bi_pdev;
 
-		*out_offset = pci_map_page(hwdev, page, 0x0, PAGE_SIZE, 
-				PCI_DMA_BIDIRECTIONAL);
-		if (pci_dma_mapping_error(hwdev, *out_offset)) {
+		//*	Dec 30,	2026	<CDX> Use the generic page DMA mapping API.
+		*out_offset = dma_map_page(&hwdev->dev, page, 0x0, PAGE_SIZE,
+				DMA_BIDIRECTIONAL);
+		if (dma_mapping_error(&hwdev->dev, *out_offset)) {
 			err = -EINVAL;
 		} else {
 			if (!(mic_addr = mic_map(bid, *out_offset, PAGE_SIZE))) {
 				printk(KERN_ERR "mic_map failed board id %d\
 					     addr %#016llx size %#016zx\n", 
 					     bid, *out_offset, PAGE_SIZE);
-				pci_unmap_single(hwdev, *out_offset, 
-						       PAGE_SIZE, PCI_DMA_BIDIRECTIONAL);
+				dma_unmap_page(&hwdev->dev, *out_offset,
+						       PAGE_SIZE, DMA_BIDIRECTIONAL);
 				err = -EINVAL;
 			} else
 				*out_offset = mic_addr;

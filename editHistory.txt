@@ -1,39 +1,99 @@
-History Comments found =22 in 57 files
+**************************************************************
+This is a log of changes made to gcc to get Xeon Phi KNC drivers to work
+This was developed by Mark Sproul using codex to get the drivers working
+**************************************************************
+History Comments found =77 in 57 files
 linscif_host.c:178       	//*	Dec 15,	2026	<GPT> Moved declaration before executable statements.
 linscif_host.c:200       	//*	Dec 15,	2026	<MLS> Potentical bug, wrong sizeof()
-linux.c:386              	//*	Dec 15,	2026	<MLS> Corrected printk format specifiers for integer errors.
+linux.c:387              	//*	Dec 15,	2026	<MLS> Corrected printk format specifiers for integer errors.
 micscif_api.c:172        	//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
-micscif_api.c:2036       	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
-micscif_api.c:2037       	//*	Dec 15,	2026	<GPT> Restored starting address and write protection flags.
-micscif_rma.c:977        	//*	Dec 15,	2026	<GPT> Moved fallthrough comment outside braces.
+micscif_api.c:2062       	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
+micscif_api.c:2063       	//*	Dec 15,	2026	<GPT> Restored starting address and write protection flags.
+micscif_rma.c:1020       	//*	Dec 15,	2026	<GPT> Moved fallthrough comment outside braces.
 micscif_rma_dma.c:825    	//*	Dec 15,	2026	<GPT> Commented out unused variable.
 pm_ioctl.c:443           	//*	Dec 15,	2026	<GPT> Changed to compile-time constant to eliminate VLA warning.
 pm_pcstate.c:38          	//*	Dec 15,	2026	<MLS> Cleaned up formating and added braces to clarify meaning
 pm_pcstate.c:55          	//*	Dec 15,	2026	<GPT> Added braces to eliminate misleading indentation.
-tools_support.c:105      	//*	Dec 15,	2026	<MLS> Working with chatGPT to get his working
-tools_support.c:106      	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
-tools_support.c:107      	//*	Dec 15,	2026	<GPT> Restored missing nr_pages argument and removed mm pointer.
-tools_support.c:108      	//*	Dec 15,	2026	<GPT> Replaced PROT_WRITE with the correct FOLL_WRITE flag.
-tools_support.c:115      	//*	Dec 15,	2026	<GPT> Commented out remaining line of obsolete get_user_pages() call.
-tools_support.c:351      	//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
-uos_download.c:97        	//*	Dec 15,	2026	<GPT> Commented out unused static variable.
-uos_download.c:253       	//*	Dec 15,	2026	<MLS> Added missing braces to conditional calculation.
-uos_download.c:689       	//*	Dec 15,	2026	<GPT> Moved declarations before executable statements.
-uos_download.c:690       	//*	Dec 15,	2026	<GPT> Added braces to all conditional statements.
+tools_support.c:107      	//*	Dec 15,	2026	<MLS> Working with chatGPT to get his working
+tools_support.c:108      	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
+tools_support.c:109      	//*	Dec 15,	2026	<GPT> Restored missing nr_pages argument and removed mm pointer.
+tools_support.c:110      	//*	Dec 15,	2026	<GPT> Replaced PROT_WRITE with the correct FOLL_WRITE flag.
+tools_support.c:117      	//*	Dec 15,	2026	<GPT> Commented out remaining line of obsolete get_user_pages() call.
+tools_support.c:359      	//*	Dec 15,	2026	<GPT> Documented intentional fallthrough.
+uos_download.c:98        	//*	Dec 15,	2026	<GPT> Commented out unused static variable.
+uos_download.c:254       	//*	Dec 15,	2026	<MLS> Added missing braces to conditional calculation.
+uos_download.c:690       	//*	Dec 15,	2026	<GPT> Moved declarations before executable statements.
+uos_download.c:691       	//*	Dec 15,	2026	<GPT> Added braces to all conditional statements.
 uos_download.c:37        	//*	Dec 20,	2026	<MLS> Old code deleted (load_command_line_OLD)
-History Comments found   = 22 in 57 files
-Total lines              = 52605
-Total comment Lines      = 2769 (5.3%)
-Total comments           = 2914 (5.5%)
-Total history comments   = 22 (0.0%)
+uos_download.c:38        	//*	Dec 29,	2026	<MLS> Started updating driver to Ubuntu 24.04/kernel 7.0.0-44 using Codex
+acptboot.c:64            	//*	Dec 30,	2026	<CDX> Preserve the 64-bit time message using the current kernel API.
+linpsmi.c:80             	//*	Dec 30,	2026	<CDX> Use the generic DMA synchronization API.
+linpsmi.c:121            	//*	Dec 30,	2026	<CDX> Linux 7.0 uses a const bin_attribute in the read callback.
+linux.c:280              	//*	Dec 30,	2026	<CDX> Use generic DMA mask APIs while preserving the original fallback.
+linux.c:571              	//*	Dec 30,	2026	<CDX> Current kernels pass a const device to the class callback.
+linux.c:620              	//*	Dec 30,	2026	<CDX> Linux 6.4 removed the class owner argument.
+linux.c:792              	//*	Dec 30,	2026	<CDX> set_fs was removed from modern kernels.
+linux.c:823              	//*	Dec 30,	2026	<CDX> Read through RAM before copying to the PCI aperture.
+linvcons.c:42            	//*	Dec 30,	2026	<CDX> Adapt the console callbacks to the newer TTY interface.
+linvcons.c:100           	//*	Dec 30,	2026	<CDX> Newer kernels return an error pointer from tty_alloc_driver.
+linvcons.c:203           	//*	Dec 30,	2026	<CDX> Newer TTY unregister no longer returns a status.
+linvcons.c:314           	//*	Dec 30,	2026	<CDX> Keep the ring writer's integer count within its supported range.
+linvcons.c:357           	//*	Dec 30,	2026	<CDX> Newer TTY write_room returns an unsigned count.
+linvcons.c:379           	//*	Dec 30,	2026	<CDX> Newer TTY termios callbacks receive a const previous setting.
+linvnet.c:79             	//*	Dec 30,	2026	<CDX> Update the hardware address through the network API.
+linvnet.c:241            	//*	Dec 30,	2026	<CDX> Assign a random address through the network API.
+micpsmi.c:45             	//*	Dec 30,	2026	<CDX> Use generic DMA mapping APIs with the PCI device.
+micscif_api.c:1698       	//*	Dec 30,	2026	<CDX> Newer kernels name the maximum page order directly.
+micscif_api.c:2036       	//*	Dec 30,	2026	<CDX> Keep page accounting under the renamed mmap lock.
+micscif_api.c:2055       	//*	Dec 30,	2026	<CDX> Registered windows require long-term DMA pins on Linux 7.0.
+micscif_api.c:3114       	//*	Dec 30,	2026	<CDX> Update VMA flags through the current kernel interface.
+micscif_debug.c:132      	//*	Dec 30,	2026	<CDX> Procfs operation fields changed in Linux 5.6.
+micscif_fd.c:73          	//*	Dec 30,	2026	<CDX> Use the kernel accessor for the file reference count.
+micscif_nodeqp.c:478     	//*	Dec 30,	2026	<CDX> Use the generic DMA scatter-gather interfaces.
+micscif_nodeqp.c:2799    	//*	Dec 30,	2026	<CDX> Unmap the scatter-gather lists with the original device and count.
+micscif_rma.c:60         	//*	Dec 30,	2026	<CDX> Linux 7.0 removed the legacy invalidate_range callback.
+micscif_rma.c:122        	//*	Dec 30,	2026	<CDX> Ask the MM to retry if this invalidation cannot block.
+micscif_rma.c:436        	//*	Dec 30,	2026	<CDX> Match long-term DMA pins with the correct unpin operation.
+micscif_rma.c:786        	//*	Dec 30,	2026	<CDX> Match the page mapping with a page unmap on the host.
+micscif_rma.c:1594       	//*	Dec 30,	2026	<CDX> Avoid caching until Linux 7.0 invalidation races are resolved.
+micscif_select.c:82      	//*	Dec 30,	2026	<CDX> Use 64-bit kernel times for SCIF poll timeouts.
+micscif_smpt.c:181       	//*	Dec 30,	2026	<CDX> Use the generic DMA API with the PCI device.
+micscif_smpt.c:193       	//*	Dec 30,	2026	<CDX> Pair dma_map_page with dma_unmap_page after SMPT translation.
+micscif_smpt.c:210       	//*	Dec 30,	2026	<CDX> Map and check the original DMA address before SMPT translation.
+micveth_dma.c:850        	//*	Dec 30,	2026	<CDX> Use the network API to update the device address.
+micveth_dma.c:899        	//*	Dec 30,	2026	<CDX> Current kernels require address updates through the network API.
+micveth_dma.c:1080       	//*	Dec 30,	2026	<CDX> Set a random address using the current network API.
+mic_dma_lib.c:216        	//*	Dec 30,	2026	<CDX> The aligned ring contains no extra page of mappable padding.
+mic_dma_lib.c:219        	//*	Dec 30,	2026	<CDX> mic_map_single returns zero on mapping failure.
+mic_dma_lib.c:395        	//*	Dec 30,	2026	<CDX> Check the SMPT mapping result, not a DMA address.
+mic_dma_lib.c:519        	//*	Dec 30,	2026	<CDX> Match the DMA unmap size to the aligned ring mapping.
+mic_dma_lib.c:1410       	//*	Dec 30,	2026	<CDX> Use the current procfs data accessor.
+mic_dma_lib.c:1576       	//*	Dec 30,	2026	<CDX> Procfs uses proc_ops starting with Linux 5.6.
+tools_support.c:72       	//*	Dec 30,	2026	<CDX> Release DMA pins with the matching modern API.
+tools_support.c:102      	//*	Dec 30,	2026	<CDX> Pin DMA destination pages using the current locking API.
+tools_support.c:132      	//*	Dec 30,	2026	<CDX> The caller owns cleanup; never convert a negative page count to unsigned.
+tools_support.c:154      	//*	Dec 30,	2026	<CDX> Use the kernel's 64-bit real-time clock interface.
+tools_support.c:445      	//*	Dec 30,	2026	<CDX> Read diagnostic data through the aperture without leaving DMA in flight.
+uos_download.c:1530      	//*	Dec 30,	2026	<CDX> Adapt procfs operations for Linux 5.6 and later.
+uos_download.c:1831      	//*	Dec 30,	2026	<CDX> ioremap provides the uncached mapping on current kernels.
+vmcore.c:65              	//*	Dec 30,	2026	<CDX> Linux 7.0 no longer exposes the vmcore list entry.
+vmcore.c:97              	//*	Dec 30,	2026	<CDX> Read crash pages through the aperture without pending DMA.
+vmcore.c:292             	//*	Dec 30,	2026	<CDX> Use the current procfs data accessor.
+vmcore.c:363             	//*	Dec 30,	2026	<CDX> Adapt procfs operations for Linux 5.6 and later.
+History Comments found   = 77 in 57 files
+Total lines              = 53074
+Total comment Lines      = 2827 (5.3%)
+Total comments           = 2972 (5.6%)
+Total history comments   = 77 (0.1%)
 Total C files            = 57
 Total C++ files          = 0
 Total CU files           = 0
 Total H files            = 0
-Preprocssor cnt          = 2727
-Total SLOC               = 43358
-Total SLOC-Logical       = 36941
+Preprocssor cnt          = 2882
+Total SLOC               = 43768
+Total SLOC-Logical       = 37263
 Programmer comment summary
-GPT             =   16 (72.7%)
-MLS             =    6 (27.3%)
+CDX             =   54 (70.1%)
+GPT             =   16 (20.8%)
+MLS             =    7 ( 9.1%)
 Total Percent=100.00

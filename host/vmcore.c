@@ -62,6 +62,16 @@
 #endif
 #include "mic_common.h"
 
+//*	Dec 30,	2026	<CDX> Linux 7.0 no longer exposes the vmcore list entry.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+struct vmcore {
+	struct list_head	list;
+	unsigned long long	paddr;
+	unsigned long long	size;
+	loff_t			offset;
+};
+#endif
+
 extern struct proc_dir_entry *vmcore_dir;
 
 /* Stores the physical address of elf header of crash image. */
@@ -84,6 +94,54 @@ ssize_t mic_copy_oldmem_page(mic_ctx_t *mic_ctx,
 		unsigned long pfn, char *buf,
 		size_t csize, unsigned long offset, int userbuf)
 {
+	//*	Dec 30,	2026	<CDX> Read crash pages through the aperture without pending DMA.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	uint64_t	card_offset;
+	ssize_t		result;
+	void		*buffer;
+
+	result	= csize;
+	buffer	= NULL;
+	if ((offset >= PAGE_SIZE) || (csize > PAGE_SIZE - offset) ||
+		(pfn > (U64_MAX >> PAGE_SHIFT)))
+	{
+		result	= -EINVAL;
+	}
+	else
+	{
+		card_offset	= ((uint64_t)pfn << PAGE_SHIFT) + offset;
+		if ((card_offset < offset) || (card_offset > mic_ctx->aper.len) ||
+			(csize > mic_ctx->aper.len - card_offset))
+		{
+			result	= -EINVAL;
+		}
+		else if (csize > 0)
+		{
+			if (userbuf)
+			{
+				buffer	= kmalloc(csize, GFP_KERNEL);
+				if (buffer == NULL)
+				{
+					result	= -ENOMEM;
+				}
+				else
+				{
+					memcpy_fromio(buffer, (void __iomem *)(mic_ctx->aper.va + card_offset), csize);
+					if (copy_to_user((void __user *)buf, buffer, csize))
+					{
+						result	= -EFAULT;
+					}
+					kfree(buffer);
+				}
+			}
+			else
+			{
+				memcpy_fromio(buf, (void __iomem *)(mic_ctx->aper.va + card_offset), csize);
+			}
+		}
+	}
+	return result;
+#else
 	void  *vaddr, *tmp;
 	int err;
 	struct dma_channel *dma_chan;
@@ -159,6 +217,7 @@ ssize_t mic_copy_oldmem_page(mic_ctx_t *mic_ctx,
 			memcpy_fromio(buf, vaddr + offset, csize);
 	}
 	return csize;
+#endif
 }
 
 /* Reads a page from the oldmem device from given offset. */
@@ -230,7 +289,12 @@ static ssize_t read_vmcore(struct file *file, char __user *buffer,
 	struct vmcore *curr_m = NULL;
 	struct inode *inode = file->f_path.dentry->d_inode;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0))
+	//*	Dec 30,	2026	<CDX> Use the current procfs data accessor.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
+	mic_ctx_t *mic_ctx = pde_data(inode);
+#else
 	mic_ctx_t *mic_ctx = PDE_DATA(inode);
+#endif
 #else
 	struct proc_dir_entry *entry = PDE(inode);
 	mic_ctx_t *mic_ctx = entry->data;
@@ -296,9 +360,16 @@ static ssize_t read_vmcore(struct file *file, char __user *buffer,
 	return acc;
 }
 
+//*	Dec 30,	2026	<CDX> Adapt procfs operations for Linux 5.6 and later.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
+static const struct proc_ops proc_vmcore_operations = {
+	.proc_read = read_vmcore,
+};
+#else
 static const struct file_operations proc_vmcore_operations = {
 	.read		= read_vmcore,
 };
+#endif
 
 static struct vmcore* get_new_element(void)
 {

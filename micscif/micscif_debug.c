@@ -129,11 +129,26 @@ scif_ep_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_ep_show, NULL);
 }
 
-struct file_operations scif_ep_fops = {
-	.open		= scif_ep_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+//*	Dec 30,	2026	<CDX> Procfs operation fields changed in Linux 5.6.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
+#define SCIF_PROC_OPS	struct proc_ops
+#define SCIF_PROC_OPEN	proc_open
+#define SCIF_PROC_READ	proc_read
+#define SCIF_PROC_LSEEK	proc_lseek
+#define SCIF_PROC_RELEASE	proc_release
+#else
+#define SCIF_PROC_OPS	struct file_operations
+#define SCIF_PROC_OPEN	open
+#define SCIF_PROC_READ	read
+#define SCIF_PROC_LSEEK	llseek
+#define SCIF_PROC_RELEASE	release
+#endif
+
+static const SCIF_PROC_OPS scif_ep_fops = {
+	.SCIF_PROC_OPEN		= scif_ep_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0))
@@ -231,11 +246,11 @@ scif_rma_window_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_rma_window_show, NULL);
 }
 
-struct file_operations scif_rma_window_fops = {
-	.open		= scif_rma_window_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_rma_window_fops = {
+	.SCIF_PROC_OPEN		= scif_rma_window_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 static int
@@ -267,11 +282,11 @@ scif_rma_xfer_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_rma_xfer_show, NULL);
 }
 
-struct file_operations scif_rma_xfer_fops = {
-	.open		= scif_rma_xfer_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_rma_xfer_fops = {
+	.SCIF_PROC_OPEN		= scif_rma_xfer_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 static int
@@ -304,11 +319,11 @@ scif_dev_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_dev_show, NULL);
 }
 
-struct file_operations scif_dev_fops = {
-	.open		= scif_dev_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_dev_fops = {
+	.SCIF_PROC_OPEN		= scif_dev_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 static int
@@ -349,11 +364,11 @@ scif_debug_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_debug_show, NULL);
 }
 
-struct file_operations scif_debug_fops = {
-	.open		= scif_debug_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_debug_fops = {
+	.SCIF_PROC_OPEN		= scif_debug_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 static int
@@ -378,11 +393,11 @@ scif_suspend_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_suspend_show, NULL);
 }
 
-struct file_operations scif_suspend_fops = {
-	.open		= scif_suspend_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_suspend_fops = {
+	.SCIF_PROC_OPEN		= scif_suspend_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 static int
@@ -398,11 +413,11 @@ scif_cache_limit_open(struct inode *inode, struct file *file)
 	return single_open(file, scif_cache_limit_show, NULL);
 }
 
-struct file_operations scif_cache_limit_fops = {
-	.open		= scif_cache_limit_open,
-	.read		= seq_read,
-	.llseek		= seq_lseek,
-        .release 	= single_release,
+static const SCIF_PROC_OPS scif_cache_limit_fops = {
+	.SCIF_PROC_OPEN		= scif_cache_limit_open,
+	.SCIF_PROC_READ		= seq_read,
+	.SCIF_PROC_LSEEK		= seq_lseek,
+	.SCIF_PROC_RELEASE	= single_release,
 };
 
 #else // LINUX VERSION 3.10

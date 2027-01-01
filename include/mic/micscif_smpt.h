@@ -100,6 +100,8 @@ bool is_syspa(dma_addr_t hostmic_pa);
 
 dma_addr_t mic_map(int bid, dma_addr_t dma_addr, size_t size);
 void mic_unmap(int bid, dma_addr_t dma_addr, size_t size);
+//*	Dec 30,	2026	<CDX> Unmap a page DMA mapping after translating its card address.
+void mic_unmap_page(int bid, struct pci_dev *hwdev, dma_addr_t mic_addr, size_t size);
 
 dma_addr_t mic_map_single(int bid, struct pci_dev *hwdev, void *p, size_t size);
 void mic_unmap_single(int bid, struct pci_dev *hwdev, dma_addr_t mic_addr,

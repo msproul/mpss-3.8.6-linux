@@ -1,5 +1,17 @@
-# MPSS 3.8.6 Linux Driver — Ubuntu 20.04
-# Xeon Phi 7100 series PCIe Driver
+
+# MPSS 3.8.6 Linux Driver — Xeon Phi Knights Corner
+# Xeon Phi series PCIe Driver
+
+Tested on a Xeon Phi 7120P with:
+
+- Ubuntu 24.04, Linux kernel 7.0.0-44-generic
+- Ubuntu 20.04, Linux kernel 5.4.0-42-generic
+
+The current release should compile for both Kernel version 7.0.0.
+The 7.0.0 version has been tested with a 7120P runnng Ubuntu 24.04.
+
+This release also compiles for Kernel version 5.4.0, testing it on actual hardware is pending.
+
 
 **Mark Sproul**  
 **Email:** msproul@skychariot.com
@@ -7,13 +19,11 @@
 This project continues the development of the Intel MPSS 3.8.6 kernel
 modules for the Intel Xeon Phi Knights Corner coprocessor.
 
-Several fixes have been made to the existing driver, including corrections
-to the Linux 5.4 `get_user_pages()` interface, memory write protection
-flags, kernel logging format specifiers, and compiler warnings.
-
-The modified driver builds successfully and is working perfectly on
-Ubuntu 20.04 LTS with Linux kernel 5.4.0-42-generic. It has been tested
-on actual Intel Xeon Phi 7120P hardware.
+The driver has been updated for Linux 7.0 while retaining Linux 5.4
+compatibility in the same source tree. The earlier 5.4 work included
+corrections to `get_user_pages()`, memory write protection flags, kernel
+logging format specifiers, and compiler warnings. The kernel 7 port has
+been tested with card boot, networking, SCIF, and a Mandelbrot workload.
 
 The source is based on Julia Longtin's mpss-modules repository:
 https://github.com/julialongtin/mpss-modules
@@ -21,9 +31,18 @@ https://github.com/julialongtin/mpss-modules
 The tar file (mpss-3.8.6-linux.tar) referrenced in the install instructions
 can be found in the resources section of this repository
 
+**Current documentation:** See [BUILD_INSTALL.md](BUILD_INSTALL.md) 
+for the kernel 7 build and installation status, and [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md) 
+for the port history and test coverage. The 20.04 description above and the original README below 
+describe the earlier baseline.
+
+The previous 5.4 version produced approximately 100 compiler warnings.
+Investigating those warnings revealed bugs caused by the addition of debug statements. (ironic isn't it)
+
 The original README is reproduced unchanged below.
 
 ---
+# Original readme file
 
 Intel MPSS 3.8.6 for Ubuntu 20.04 LTS
 ======================================

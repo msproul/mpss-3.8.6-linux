@@ -100,6 +100,74 @@ struct vhost_blk_io
 static LIST_HEAD(write_queue);
 static LIST_HEAD(read_queue);
 
+//*	Dec 30,	2026	<CDX> Transfer each card-aperture vector through a kernel buffer.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+//*****************************************************************************
+static int	MicVhostBlockTransfer(struct vhost_blk_io *vbio, uint8_t *aperture,
+								uint64_t aperture_size, loff_t *position)
+{
+void				*buffer;
+uint64_t			card_offset;
+size_t				remaining;
+size_t				chunk_size;
+ssize_t				transferred;
+uint32_t			vector_index;
+int					result;
+
+	result	= 0;
+	buffer	= kmalloc(PAGE_SIZE, GFP_KERNEL);
+	if (buffer == NULL)
+	{
+		result	= -ENOMEM;
+	}
+	else
+	{
+		for (vector_index=0; (vector_index < vbio->nvecs) && (result >= 0); vector_index++)
+		{
+			card_offset	= (uint64_t)vbio->iov[vector_index].iov_base;
+			remaining	= vbio->iov[vector_index].iov_len;
+			if ((card_offset > aperture_size) || (remaining > aperture_size - card_offset))
+			{
+				result	= -EFAULT;
+			}
+			while ((remaining > 0) && (result >= 0))
+			{
+				chunk_size	= min_t(size_t, remaining, PAGE_SIZE);
+				if (vbio->type & VIRTIO_BLK_T_OUT)
+				{
+					memcpy_fromio(buffer, (void __iomem *)(aperture + card_offset), chunk_size);
+					transferred	= kernel_write(vbio->file, buffer, chunk_size, position);
+				}
+				else
+				{
+					transferred	= kernel_read(vbio->file, buffer, chunk_size, position);
+					if (transferred > 0)
+					{
+						memcpy_toio((void __iomem *)(aperture + card_offset), buffer, transferred);
+					}
+				}
+				if (transferred <= 0)
+				{
+					result	= (transferred < 0) ? transferred : -EIO;
+				}
+				else if (transferred > INT_MAX - result)
+				{
+					result	= -EOVERFLOW;
+				}
+				else
+				{
+					result		+= transferred;
+					card_offset	+= transferred;
+					remaining	-= transferred;
+				}
+			}
+		}
+		kfree(buffer);
+	}
+	return result;
+}
+#endif
+
 //*****************************************************************************
 static void	cleanup_vblk_workqueue(struct vhost_blk_io *vbio, struct vhost_virtqueue *vq)
 {
@@ -135,7 +203,9 @@ static void handle_io_work(struct work_struct *work)
 	struct vhost_virtqueue *vq;
 	struct vhost_blk *blk;
 	struct list_head single, *head, *node, *tmp;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7,0,0)
 	struct iovec *iov;
+#endif
 	uint8_t *aper_va;
 	struct vring *vring;
 	unsigned int num;
@@ -157,7 +227,8 @@ static void handle_io_work(struct work_struct *work)
 		return;
 	}
 
-	if (atomic64_read(&vbio->file->f_count) == 0) {  /* file is closed */
+	//*	Dec 30,	2026	<CDX> Read the file reference count through the kernel accessor.
+	if (file_count(vbio->file) == 0) {  /* file is closed */
 		ret = -1;
 	} else if (vbio->type & VIRTIO_BLK_T_FLUSH)  {
 #ifdef RHEL_RELEASE_CODE
@@ -169,7 +240,15 @@ static void handle_io_work(struct work_struct *work)
 #else
 		ret = vfs_fsync(vbio->file, 1);
 #endif
-	} else if (vbio->type & VIRTIO_BLK_T_OUT) {
+	}
+	//*	Dec 30,	2026	<CDX> Use staged vector transfers on current kernels.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	else
+	{
+		ret = MicVhostBlockTransfer(vbio, aper_va, blk->bd_info->bi_ctx.aper.len, &pos);
+	}
+#else
+	else if (vbio->type & VIRTIO_BLK_T_OUT) {
 	  for (iov = vbio->iov; iov < &vbio->iov[vbio->nvecs]; iov++) {
 		iov->iov_base = mic_addr_in_host(aper_va, iov->iov_base);
 	  }
@@ -183,6 +262,7 @@ static void handle_io_work(struct work_struct *work)
 		// OG CTP CHECK BROKEN
 		ret = vfs_read(vbio->file, (char *)vbio->iov, vbio->nvecs, &pos);
 	}
+#endif
 	status = (ret < 0) ? VIRTIO_BLK_S_IOERR : VIRTIO_BLK_S_OK;
 	if (vbio->head != -1) {
 		INIT_LIST_HEAD(&single);
@@ -510,7 +590,12 @@ static long vhost_blk_set_backend(struct vhost_blk *vblk)
 		goto _exit_;
 
 	if (S_ISBLK(stat.mode)) {
+	  //*	Dec 30,	2026	<CDX> Obtain the block device size through its public accessor.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	  writel(bdev_nr_bytes(I_BDEV(vblk->virtblk_file->f_mapping->host)) / SECTOR_SIZE,
+#else
 	  writel(i_size_read(I_BDEV(vblk->virtblk_file->f_mapping->host)->bd_inode) / SECTOR_SIZE,
+#endif
 			 &vb_shared->blk_config.capacity);
 	} else {
 	  writel(stat.size / SECTOR_SIZE, &vb_shared->blk_config.capacity);

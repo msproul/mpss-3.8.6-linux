@@ -59,14 +59,6 @@
 #define MASK_MEMFREQ 0xfff
 #define SHIFT_MEMFREQ 16
 
-void do_gettimeofday(struct timeval *tv)
-{
-struct timespec64 ts;
-ktime_get_real_ts64(&ts);
-tv->tv_sec = ts.tv_sec;
-tv->tv_usec = ts.tv_nsec;
-}
-
 int
 mic_unpin_user_pages(struct page **pages, uint32_t nf_pages)
 {
@@ -77,8 +69,14 @@ mic_unpin_user_pages(struct page **pages, uint32_t nf_pages)
 		{
 			if (pages[j])
 			{
+				//*	Dec 30,	2026	<CDX> Release DMA pins with the matching modern API.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+				set_page_dirty_lock(pages[j]);
+				unpin_user_page(pages[j]);
+#else
 				SetPageDirty(pages[j]);
 				page_cache_release(pages[j]);
+#endif
 			}
 		}
 		kfree(pages);
@@ -101,6 +99,10 @@ int	mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *
 	}
 
 	// pin the user pages; use semaphores on linux for doing the same
+	//*	Dec 30,	2026	<CDX> Pin DMA destination pages using the current locking API.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+	*nf_pages	=	pin_user_pages_fast((unsigned long)data, nr_pages, FOLL_WRITE, pages);
+#else
 	down_read(&current->mm->mmap_sem);
 	//*	Dec 15,	2026	<MLS> Working with chatGPT to get his working
 	//*	Dec 15,	2026	<GPT> Corrected get_user_pages() arguments for Linux 5.4.
@@ -120,13 +122,18 @@ int	mic_pin_user_pages (void *data, struct page **pages, uint32_t len, int32_t *
 //	*nf_pages = (int32_t)get_user_pages(current, current->mm, (uint64_t)data,
 //			  nr_pages, PROT_WRITE, 1, pages, NULL);
 	up_read(&current->mm->mmap_sem);
+#endif
 
 	// compare if the no of final pages is equal to no of requested pages
 	if ((*nf_pages) < nr_pages)
 	{
 		printk("%s failed to do _get_user_pages\n", __func__);
 		status	=	-EFAULT;
-		mic_unpin_user_pages(pages, *nf_pages);
+		//*	Dec 30,	2026	<CDX> The caller owns cleanup; never convert a negative page count to unsigned.
+		if (*nf_pages < 0)
+		{
+			*nf_pages = 0;
+		}
 		return status;
 	}
 
@@ -144,7 +151,8 @@ sbox_scratch1_reg_t scratch1reg = {0};
 sbox_scratch2_reg_t scratch2reg = {0};
 uint32_t ret = 0;
 void *src;
-struct timeval t;
+//*	Dec 30,	2026	<CDX> Use the kernel's 64-bit real-time clock interface.
+struct timespec64 flash_time;
 struct flash_stat *statbuf = NULL;
 uint64_t temp;
 uint32_t i = 0;
@@ -359,8 +367,8 @@ uint8_t cmddata = 0;
 //		  ktime_get_real_ts64(t);
 // CHECK IF BROKENa
 // OG CTP
-		do_gettimeofday(&t);
-		SBOX_WRITE(t.tv_sec, mmio_va, SBOX_SCRATCH3);
+		ktime_get_real_ts64(&flash_time);
+		SBOX_WRITE(flash_time.tv_sec, mmio_va, SBOX_SCRATCH3);
 		scratch1reg.bits.command = type;
 		SBOX_WRITE(scratch1reg.value, mmio_va, SBOX_SCRATCH1);
 
@@ -434,6 +442,52 @@ uint8_t cmddata = 0;
 //*****************************************************************************
 int get_cardside_mem(mic_ctx_t *mic_ctx, uint64_t start, uint64_t size, void *dest)
 {
+//*	Dec 30,	2026	<CDX> Read diagnostic data through the aperture without leaving DMA in flight.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+int				status;
+uint64_t		copied;
+size_t			chunk_size;
+void			*buffer;
+
+	status	= 0;
+	copied	= 0;
+	buffer	= NULL;
+	if ((start > mic_ctx->aper.len) || (size > mic_ctx->aper.len - start))
+	{
+		status	= -EINVAL;
+	}
+	else if (size > 0)
+	{
+		buffer	= kmalloc(PAGE_SIZE, GFP_KERNEL);
+		if (buffer == NULL)
+		{
+			status	= -ENOMEM;
+		}
+		else
+		{
+			status	= micpm_get_reference(mic_ctx, true);
+			if (status == 0)
+			{
+				while ((copied < size) && (status == 0))
+				{
+					chunk_size	= min_t(uint64_t, size - copied, PAGE_SIZE);
+					memcpy_fromio(buffer, (void __iomem *)(mic_ctx->aper.va + start + copied), chunk_size);
+					if (copy_to_user((char __user *)dest + copied, buffer, chunk_size))
+					{
+						status	= -EFAULT;
+					}
+					else
+					{
+						copied	+= chunk_size;
+					}
+				}
+				micpm_put_reference(mic_ctx);
+			}
+			kfree(buffer);
+		}
+	}
+	return status;
+#else
 int32_t status = 0;
 uint64_t len;
 uint64_t dest_pa;
@@ -544,6 +598,7 @@ exit:
 	if (ch)
 		free_dma_channel(ch);
 	return status;
+#endif
 }
 
 /* SKU functions */

@@ -11,3 +11,9 @@ mic.mod
 mic.mod.c
 mic.ko
 modules.order
+
+# Local development notes, not for publication
+codex_notes.md
+dox.html
+fc.sh
+generateEditHistory.sh

@@ -277,17 +277,18 @@ mic_ctx_t	*mic_ctx;
 
 	pci_set_master(pdev);
 	err = pci_reenable_device(pdev);
-	err = pci_set_dma_mask(pdev, DMA_BIT_MASK(64));
+	//*	Dec 30,	2026	<CDX> Use generic DMA mask APIs while preserving the original fallback.
+	err = dma_set_mask(&pdev->dev, DMA_BIT_MASK(64));
 	if (err)
 	{
 		printk("mic %d: ERROR DMA not available\n", brdnum);
 		goto probe_freebd;
 	}
-	err = pci_set_consistent_dma_mask(pdev, DMA_BIT_MASK(64));
+	err = dma_set_coherent_mask(&pdev->dev, DMA_BIT_MASK(64));
 	if (err)
 	{
 		printk("mic %d: ERROR pci_set_consistent_dma_mask(64) %d\n", brdnum, err);
-		err = pci_set_consistent_dma_mask(pdev, DMA_BIT_MASK(32));
+		err = dma_set_coherent_mask(&pdev->dev, DMA_BIT_MASK(32));
 		if (err)
 		{
 			printk("mic %d: ERROR pci_set_consistent_dma_mask(32) %d\n", brdnum, err);
@@ -567,7 +568,12 @@ static struct pci_device_id mic_pci_tbl[] = {
 #define MODE_T mode_t
 #endif
 static char *
+//*	Dec 30,	2026	<CDX> Current kernels pass a const device to the class callback.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+mic_devnode(const struct device *dev, MODE_T *mode)
+#else
 mic_devnode(struct device *dev, MODE_T *mode)
+#endif
 {
 	return kasprintf(GFP_KERNEL, "mic/%s", dev_name(dev));
 }
@@ -611,7 +617,12 @@ static int __init	mic_init(void)
 		goto init_free_region;
 	}
 
+	//*	Dec 30,	2026	<CDX> Linux 6.4 removed the class owner argument.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,4,0)
+	mic_lindata.dd_class = class_create("mic");
+#else
 	mic_lindata.dd_class = class_create(THIS_MODULE, "mic");
+#endif
 	if (IS_ERR(mic_lindata.dd_class)) {
 		printk("MICDLDR: Error createing mic class\n");
 		cdev_del(&mic_lindata.dd_cdev);
@@ -778,9 +789,11 @@ mic_get_file_size(const char* fn, uint32_t* file_len)
 	struct file *filp;
 	loff_t filp_size;
 	uint32_t status = 0;
+	//*	Dec 30,	2026	<CDX> set_fs was removed from modern kernels.
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5,10,0)
 	mm_segment_t fs = get_fs();
-
 	set_fs(KERNEL_DS);
+#endif
 
 	if (!fn || IS_ERR(filp = filp_open(fn, 0, 0))) {
 		status = EINVAL;
@@ -797,7 +810,9 @@ mic_get_file_size(const char* fn, uint32_t* file_len)
 cleanup_filp:
 	filp_close(filp, current->files);
 cleanup_fs:
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5,10,0)
 	set_fs(fs);
+#endif
 	return status;
 }
 
@@ -805,6 +820,58 @@ cleanup_fs:
 int
 mic_load_file(const char* fn, uint8_t* buffer, uint32_t max_size)
 {
+	//*	Dec 30,	2026	<CDX> Read through RAM before copying to the PCI aperture.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,10,0)
+	struct file *filp;
+	loff_t filp_size;
+	loff_t pos = 0;
+	loff_t offset;
+	void *chunk;
+	ssize_t count;
+	size_t requested;
+	int status = 0;
+
+	if (!fn || IS_ERR(filp = filp_open(fn, O_RDONLY, 0)))
+	{
+		status	= EINVAL;
+	}
+	else
+	{
+		filp_size	= GET_FILE_SIZE_FROM_INODE(filp);
+		if (filp_size <= 0 || filp_size > max_size)
+		{
+			status	= -EINVAL;
+		}
+		else
+		{
+			chunk	= kmalloc(PAGE_SIZE, GFP_KERNEL);
+			if (chunk == NULL)
+			{
+				status	= -ENOMEM;
+			}
+			else
+			{
+				while ((pos < filp_size) && (status == 0))
+				{
+					offset		= pos;
+					requested	= min_t(loff_t, PAGE_SIZE, filp_size - pos);
+					count		= kernel_read(filp, chunk, requested, &pos);
+					if (count <= 0)
+					{
+						status	= (count < 0) ? count : -EIO;
+					}
+					else
+					{
+						memcpy_toio((void __iomem *)(buffer + offset), chunk, count);
+					}
+				}
+				kfree(chunk);
+			}
+		}
+		filp_close(filp, current->files);
+	}
+	return status;
+#else
 	long c;
 	int status = 0;
 	struct file *filp;
@@ -835,6 +902,7 @@ cleanup_fs:
 	set_fs(fs);
 
 	return status;
+#endif
 }
 
 module_init(mic_init);

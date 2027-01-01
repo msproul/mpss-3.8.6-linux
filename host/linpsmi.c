@@ -77,9 +77,10 @@ ssize_t mic_psmi_read(struct file * filp, char __user *buf,
 	pg_no = *pos / MIC_PSMI_PAGE_SIZE;
 	pg_off = *pos % MIC_PSMI_PAGE_SIZE;
 	while (total_bytes < count) {
-		pci_dma_sync_single_for_cpu(mic_ctx->bi_pdev,
+		//*	Dec 30,	2026	<CDX> Use the generic DMA synchronization API.
+		dma_sync_single_for_cpu(&mic_ctx->bi_pdev->dev,
 			psmi_ctx->dma_tbl[pg_no + 1].pa,
-				MIC_PSMI_PAGE_SIZE, PCI_DMA_BIDIRECTIONAL);
+				MIC_PSMI_PAGE_SIZE, DMA_BIDIRECTIONAL);
 		bytes = MIC_PSMI_PAGE_SIZE - pg_off;
 		if (total_bytes + bytes > count)
 			bytes = count - total_bytes;
@@ -117,7 +118,11 @@ struct attribute_group psmi_attr_group = {
 	.attrs = psmi_attributes
 };
 
-#if (defined(RHEL_RELEASE_CODE) && \
+//*	Dec 30,	2026	<CDX> Linux 7.0 uses a const bin_attribute in the read callback.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+static ssize_t mic_psmi_read_ptes(struct file *filp, struct kobject *kobj,
+	const struct bin_attribute *attr, char *buf, loff_t pos, size_t size)
+#elif (defined(RHEL_RELEASE_CODE) && \
 	(LINUX_VERSION_CODE == KERNEL_VERSION(2,6,32))) || \
 		LINUX_VERSION_CODE > KERNEL_VERSION(2,6,34)
 static ssize_t mic_psmi_read_ptes(struct file *filp, struct kobject *kobj,

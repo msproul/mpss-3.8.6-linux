@@ -847,7 +847,12 @@ micvnet_set_address(struct net_device *dev, void *p)
 	if (!is_valid_ether_addr(sa->sa_data))
 		return -EADDRNOTAVAIL;
 
+	//*	Dec 30,	2026	<CDX> Use the network API to update the device address.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	eth_hw_addr_set(dev, sa->sa_data);
+#else
 	memcpy(dev->dev_addr, sa->sa_data, ETH_ALEN);
+#endif
 	return 0;
 }
 
@@ -891,12 +896,30 @@ micvnet_setmac_from_serial(struct net_device *dev)
 	struct micvnet_info *vni = (struct micvnet_info *)dev->ml_priv;
 	char serialnum[17];
 	int err;
+	//*	Dec 30,	2026	<CDX> Current kernels require address updates through the network API.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	unsigned char mac_address[ETH_ALEN];
+#endif
 	
 	mic_get_serial_from_dbox(vni, serialnum);
 #ifdef HOST
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	err = mic_get_mac_from_serial(serialnum, mac_address, 1);
+	#else
 	err = mic_get_mac_from_serial(serialnum, dev->dev_addr, 1);
+	#endif
 #else
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	err = mic_get_mac_from_serial(serialnum, mac_address, 0);
+	#else
 	err = mic_get_mac_from_serial(serialnum, dev->dev_addr, 0);
+	#endif
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	if (err == 0)
+	{
+		eth_hw_addr_set(dev, mac_address);
+	}
 #endif
 	return err;
 }
@@ -1054,8 +1077,15 @@ micvnet_init_netdev(struct micvnet_info *vnet_info)
 	vnet_info->vi_netdev = dev_vnet;
 	dev_vnet->ml_priv = vnet_info;
 
+	//*	Dec 30,	2026	<CDX> Set a random address using the current network API.
 	if (micvnet_setmac_from_serial(dev_vnet))
+	{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+		eth_hw_addr_random(dev_vnet);
+#else
 		random_ether_addr(dev_vnet->dev_addr);
+#endif
+	}
 
 	dev_vnet->rtnl_link_ops = &micvnet_link_ops;
 

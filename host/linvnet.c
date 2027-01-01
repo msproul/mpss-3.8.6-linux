@@ -76,7 +76,12 @@ micveth_set_address(struct net_device *dev, void *p)
 	if (!is_valid_ether_addr(sa->sa_data))
 		return -EADDRNOTAVAIL;
 
+	//*	Dec 30,	2026	<CDX> Update the hardware address through the network API.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	eth_hw_addr_set(dev, sa->sa_data);
+#else
 	memcpy(dev->dev_addr, sa->sa_data, ETH_ALEN);
+#endif
 	return 0;
 }
 
@@ -233,7 +238,12 @@ static void	micveth_setup(struct net_device *dev)
 	dev->mtu = (MICVETH_MAX_PACKET_SIZE);
 	dev->tx_queue_len = 0;
 	dev->flags &= ~IFF_MULTICAST;
+	//*	Dec 30,	2026	<CDX> Assign a random address through the network API.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	eth_hw_addr_random(dev);
+#else
 	random_ether_addr(dev->dev_addr);
+#endif
 }
 
 static int

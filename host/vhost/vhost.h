@@ -200,12 +200,22 @@ int vhost_log_write(struct vhost_virtqueue *vq, struct vhost_log *log,
 void vhost_zerocopy_callback(void *arg);
 int vhost_zerocopy_signal_used(struct vhost_virtqueue *vq);
 
+//*	Dec 30,	2026	<CDX> Newer eventfd_signal always increments by one.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+#define vq_err(vq, fmt, ...) do {                                  \
+		pr_debug(pr_fmt(fmt), ##__VA_ARGS__);       \
+		if ((vq)->error_ctx)                               \
+				eventfd_signal((vq)->error_ctx);\
+	} while (0)
+#else
 #define vq_err(vq, fmt, ...) do {                                  \
 		pr_debug(pr_fmt(fmt), ##__VA_ARGS__);       \
 		if ((vq)->error_ctx)                               \
 				eventfd_signal((vq)->error_ctx, 1);\
 	} while (0)
+#endif
 
+//*	Dec 30,	2026	<CDX> Use read barriers where dependency barriers are unavailable.
 #ifndef __rcu_dereference_index_check
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4,3,0))
 #define __rcu_dereference_index_check(p, c) \
@@ -214,7 +224,7 @@ int vhost_zerocopy_signal_used(struct vhost_virtqueue *vq);
 	 rcu_lockdep_assert(c, \
 		 "suspicious rcu_dereference_index_check()" \
 		 " usage"); \
-	 smp_read_barrier_depends(); \
+	 smp_rmb(); \
 	 (_________p1); \
 	 })
 #else
@@ -224,7 +234,7 @@ int vhost_zerocopy_signal_used(struct vhost_virtqueue *vq);
 	 RCU_LOCKDEP_WARN(c, \
 		 "suspicious rcu_dereference_index_check()" \
 		 " usage"); \
-	 smp_read_barrier_depends(); \
+	 smp_rmb(); \
 	 (_________p1); \
 	})
 #endif

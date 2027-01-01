@@ -213,9 +213,11 @@ alloc_dma_desc_ring_mem(struct dma_channel *ch, struct mic_dma_ctx_t *dma_ctx)
 	ch->desc_ring_phys = virt_to_phys(ch->desc_ring);
 #else
 	micscif_pci_dev(dma_ctx->device_num, &pdev);
+	//*	Dec 30,	2026	<CDX> The aligned ring contains no extra page of mappable padding.
 	ch->desc_ring_phys = mic_map_single(dma_ctx->device_num - 1, pdev, (void *)ch->desc_ring,
-			(DMA_DESC_RING_SIZE * sizeof(*ch->desc_ring)) + PAGE_SIZE);
-	BUG_ON(pci_dma_mapping_error(pdev, ch->desc_ring_phys));
+			DMA_DESC_RING_SIZE * sizeof(*ch->desc_ring));
+	//*	Dec 30,	2026	<CDX> mic_map_single returns zero on mapping failure.
+	BUG_ON(!ch->desc_ring_phys);
 #endif
 }
 
@@ -390,7 +392,8 @@ void mi_mic_dma_chan_set_dstat_wb(struct mic_dma_ctx_t *dma_ctx,
 		micscif_pci_dev(dma_ctx->device_num, &pdev);
 		chan->dstat_wb_phys = mic_map_single(dma_ctx->device_num - 1, pdev, chan->dstat_wb_loc,
 			sizeof(uint32_t));
-		BUG_ON(pci_dma_mapping_error(pdev, chan->dstat_wb_phys));
+		//*	Dec 30,	2026	<CDX> Check the SMPT mapping result, not a DMA address.
+		BUG_ON(!chan->dstat_wb_phys);
 #endif
 	}
 	md_mic_dma_chan_set_dstat_wb(&dma_ctx->dma_dev, chan);
@@ -513,8 +516,9 @@ mic_dma_lib_uninit(struct mic_dma_ctx_t *dma_ctx)
 		mi_mic_dma_chan_destroy(ch, dma_ctx);
 #ifndef _MIC_SCIF_
 		micscif_pci_dev(dma_ctx->device_num, &pdev);
+		//*	Dec 30,	2026	<CDX> Match the DMA unmap size to the aligned ring mapping.
 		mic_unmap_single(dma_ctx->device_num - 1, pdev, ch->desc_ring_phys,
-			(DMA_DESC_RING_SIZE * sizeof(*ch->desc_ring)) + PAGE_SIZE);
+			DMA_DESC_RING_SIZE * sizeof(*ch->desc_ring));
 #endif
 
         kfree(ch->desc_ring_bak);
@@ -1403,7 +1407,12 @@ mic_dma_proc_ring_show(struct seq_file *m, void *data)
 static int
 mic_dma_proc_ring_open(struct inode *inode, struct file *file)
 {
+	//*	Dec 30,	2026	<CDX> Use the current procfs data accessor.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
+	return single_open(file, mic_dma_proc_ring_show, pde_data(inode));
+#else
 	return single_open(file, mic_dma_proc_ring_show, PDE_DATA(inode));
+#endif
 }
 
 static int
@@ -1556,9 +1565,30 @@ mic_dma_proc_reg_show(struct seq_file *m, void *data)
 static int
 mic_dma_proc_reg_open(struct inode *inode, struct file *file)
 {
+	//*	Dec 30,	2026	<CDX> Use the current procfs data accessor.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
+	return single_open(file, mic_dma_proc_reg_show, pde_data(inode));
+#else
 	return single_open(file, mic_dma_proc_reg_show, PDE_DATA(inode));
+#endif
 }
 
+//*	Dec 30,	2026	<CDX> Procfs uses proc_ops starting with Linux 5.6.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
+static const struct proc_ops micdma_ring_fops = {
+	.proc_open = mic_dma_proc_ring_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
+static const struct proc_ops micdma_reg_fops = {
+	.proc_open = mic_dma_proc_reg_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+#else
 struct file_operations micdma_ring_fops = {
 	.open		= mic_dma_proc_ring_open,
 	.read		= seq_read,
@@ -1572,6 +1602,7 @@ struct file_operations micdma_reg_fops = {
 	.llseek		= seq_lseek,
         .release 	= single_release,
 };
+#endif
 
 static void
 mic_dma_proc_init(struct mic_dma_ctx_t *dma_ctx)

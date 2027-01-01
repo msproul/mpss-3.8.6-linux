@@ -178,7 +178,8 @@ void mic_unmap_single(int bid, struct pci_dev *hwdev, dma_addr_t mic_addr,
 {
 	dma_addr_t dma_addr = mic_to_dma_addr(bid, mic_addr);
 	mic_unmap(bid, mic_addr, size);
-	pci_unmap_single(hwdev, dma_addr, size, PCI_DMA_BIDIRECTIONAL);
+	//*	Dec 30,	2026	<CDX> Use the generic DMA API with the PCI device.
+	dma_unmap_single(&hwdev->dev, dma_addr, size, DMA_BIDIRECTIONAL);
 }
 
 void mic_ctx_unmap_single(mic_ctx_t *mic_ctx, dma_addr_t dma_addr,
@@ -189,21 +190,33 @@ void mic_ctx_unmap_single(mic_ctx_t *mic_ctx, dma_addr_t dma_addr,
 	mic_unmap_single(bid, hwdev, dma_addr, size);
 }
 
+//*	Dec 30,	2026	<CDX> Pair dma_map_page with dma_unmap_page after SMPT translation.
+//*****************************************************************************
+void	mic_unmap_page(int bid, struct pci_dev *hwdev, dma_addr_t mic_addr, size_t size)
+{
+dma_addr_t	dma_addr;
+
+	dma_addr	= mic_to_dma_addr(bid, mic_addr);
+	mic_unmap(bid, mic_addr, size);
+	dma_unmap_page(&hwdev->dev, dma_addr, size, DMA_BIDIRECTIONAL);
+}
+
 dma_addr_t mic_map_single(int bid, struct pci_dev *hwdev, void *p,
 		size_t size)
 {
 	dma_addr_t mic_addr = 0;
 	dma_addr_t dma_addr;
 
-	dma_addr = pci_map_single(hwdev, p, size, PCI_DMA_BIDIRECTIONAL);
+	//*	Dec 30,	2026	<CDX> Map and check the original DMA address before SMPT translation.
+	dma_addr = dma_map_single(&hwdev->dev, p, size, DMA_BIDIRECTIONAL);
 
-	if (!pci_dma_mapping_error(hwdev, dma_addr))
+	if (!dma_mapping_error(&hwdev->dev, dma_addr))
 		if (!(mic_addr = mic_map(bid, dma_addr, size))) {
 				printk(KERN_ERR "mic_map failed board id %d\
 					     addr %#016llx size %#016zx\n", 
 					     bid, dma_addr, size);
-				pci_unmap_single(hwdev, dma_addr, 
-						       size, PCI_DMA_BIDIRECTIONAL);
+				dma_unmap_single(&hwdev->dev, dma_addr,
+						       size, DMA_BIDIRECTIONAL);
 	}
 	return mic_addr;
 }

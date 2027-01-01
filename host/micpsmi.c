@@ -42,8 +42,9 @@ extern struct bin_attribute mic_psmi_ptes_attr;
 static __always_inline void
 mic_psmi_free_pte(mic_ctx_t *mic_ctx, int i)
 {
-	pci_unmap_single(mic_ctx->bi_pdev, 
-		mic_ctx->bi_psmi.dma_tbl[i].pa, MIC_PSMI_PAGE_SIZE, PCI_DMA_BIDIRECTIONAL);
+	//*	Dec 30,	2026	<CDX> Use generic DMA mapping APIs with the PCI device.
+	dma_unmap_single(&mic_ctx->bi_pdev->dev,
+		mic_ctx->bi_psmi.dma_tbl[i].pa, MIC_PSMI_PAGE_SIZE, DMA_BIDIRECTIONAL);
 	free_pages(mic_ctx->bi_psmi.va_tbl[i - 1].pa, MIC_PSMI_PAGE_ORDER);
 }
 
@@ -73,9 +74,9 @@ static int mic_psmi_alloc_buffer(mic_ctx_t *mic_ctx)
 		goto free_va_tbl;
 	}
 	psmi_ctx->dma_tbl_hndl =
-		pci_map_single(mic_ctx->bi_pdev, 
-			psmi_ctx->dma_tbl, psmi_ctx->dma_tbl_size, PCI_DMA_BIDIRECTIONAL);
-	if (pci_dma_mapping_error(mic_ctx->bi_pdev, 
+		dma_map_single(&mic_ctx->bi_pdev->dev,
+			psmi_ctx->dma_tbl, psmi_ctx->dma_tbl_size, DMA_BIDIRECTIONAL);
+	if (dma_mapping_error(&mic_ctx->bi_pdev->dev,
 						psmi_ctx->dma_tbl_hndl)) {
 		printk("mic: psmi dma table mapping failed\n");
 		ret = -ENOMEM;
@@ -92,9 +93,9 @@ static int mic_psmi_alloc_buffer(mic_ctx_t *mic_ctx)
 			goto free_ptes;
 		}
 		memset(va, 0, MIC_PSMI_PAGE_SIZE);
-		dma_hndl = pci_map_single(mic_ctx->bi_pdev, va, 
-						MIC_PSMI_PAGE_SIZE, PCI_DMA_BIDIRECTIONAL);
-		if (pci_dma_mapping_error(mic_ctx->bi_pdev, dma_hndl)) {
+		dma_hndl = dma_map_single(&mic_ctx->bi_pdev->dev, va,
+						MIC_PSMI_PAGE_SIZE, DMA_BIDIRECTIONAL);
+		if (dma_mapping_error(&mic_ctx->bi_pdev->dev, dma_hndl)) {
 			printk("mic: psmi page mapping failed: %d\n", i);
 			free_pages((unsigned long)va, MIC_PSMI_PAGE_ORDER);
 			ret = -ENOMEM;
@@ -114,8 +115,8 @@ static int mic_psmi_alloc_buffer(mic_ctx_t *mic_ctx)
 free_ptes:
 	for (j = 1; j < i; j++)
 		mic_psmi_free_pte(mic_ctx, j);
-	pci_unmap_single(mic_ctx->bi_pdev, 
-		psmi_ctx->dma_tbl_hndl, psmi_ctx->dma_tbl_size, PCI_DMA_BIDIRECTIONAL);
+	dma_unmap_single(&mic_ctx->bi_pdev->dev,
+		psmi_ctx->dma_tbl_hndl, psmi_ctx->dma_tbl_size, DMA_BIDIRECTIONAL);
 free_dma_tbl:
 	kfree(psmi_ctx->dma_tbl);
 	psmi_ctx->dma_tbl = NULL;
@@ -132,8 +133,8 @@ static void mic_psmi_free_buffer(mic_ctx_t *mic_ctx)
 
 	for (i = 1; i <= psmi_ctx->nr_dma_pages; i++)
 		mic_psmi_free_pte(mic_ctx, i);
-	pci_unmap_single(mic_ctx->bi_pdev, 
-		psmi_ctx->dma_tbl_hndl, psmi_ctx->dma_tbl_size, PCI_DMA_BIDIRECTIONAL);
+	dma_unmap_single(&mic_ctx->bi_pdev->dev,
+		psmi_ctx->dma_tbl_hndl, psmi_ctx->dma_tbl_size, DMA_BIDIRECTIONAL);
 	kfree(psmi_ctx->dma_tbl);
 	psmi_ctx->dma_tbl = NULL;
 	kfree(psmi_ctx->va_tbl);

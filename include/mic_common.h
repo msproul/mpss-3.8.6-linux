@@ -55,6 +55,12 @@ extern "C" {
 #include <linux/nmi.h>
 #include <linux/jiffies.h>
 #include <linux/timer.h>
+#include <linux/version.h>
+//*	Dec 30,	2026	<CDX> Linux 7.0 renamed the timer deletion and container helpers.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,0,0)
+#define del_timer_sync(timer)	timer_delete_sync(timer)
+#define from_timer(variable, timer, member)	timer_container_of(variable, timer, member)
+#endif
 #include <linux/irqflags.h>
 #include <linux/time.h>
 /*
@@ -82,6 +88,8 @@ extern "C" {
 	og ctp
 */
 #include <linux/pci.h>
+//*	Dec 30,	2026	<CDX> Declare the generic DMA mapping interfaces used by the host.
+#include <linux/dma-mapping.h>
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/list.h>

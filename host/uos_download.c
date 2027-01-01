@@ -35,6 +35,7 @@
 
 //*****************************************************************************
 //*	Dec 20,	2026	<MLS> Old code deleted (load_command_line_OLD)
+//*	Dec 29,	2026	<MLS> Started updating driver to Ubuntu 24.04/kernel 7.0.0-44 using Codex
 //*****************************************************************************
 
 /* contains code to download uos on MIC card */
@@ -61,9 +62,9 @@
 #define APERTURE_SEGMENT_SIZE   ((1) * 1024 * 1024 * 1024ULL)
 
 #define UOS_RESERVE_SIZE_MIN	((128) * 1024 * 1024)
-#define OS_RESERVE_SIZE_MIN	((32) * 1024 * 1024)
+#define OS_RESERVE_SIZE_MIN		((32) * 1024 * 1024)
 #define UOS_RESERVE_SIZE_MAX	(((4) * 1024 * 1024 * 1024ULL) - ((4) * 1024))
-#define UOS_RESERVE_PERCENT	50
+#define UOS_RESERVE_PERCENT		50
 
 #define UOS_WATCHDOG_TIMEOUT	5000 // default watchdog timeout in milliseconds
 
@@ -1526,6 +1527,15 @@ static int	ramoops_proc_open(struct inode *inode, struct file *file)
 }
 
 //*****************************************************************************
+//*	Dec 30,	2026	<CDX> Adapt procfs operations for Linux 5.6 and later.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
+static const struct proc_ops ramoops_proc_fops = {
+	.proc_open = ramoops_proc_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+#else
 struct file_operations ramoops_proc_fops =
 {
 	.open		= ramoops_proc_open,
@@ -1533,6 +1543,7 @@ struct file_operations ramoops_proc_fops =
 	.llseek		= seq_lseek,
     .release 	= single_release,
 };
+#endif
 
 #else // LINUX VERSION
 //*****************************************************************************
@@ -1817,7 +1828,12 @@ int err = 0;
 	device_id = mic_ctx->bi_pdev->device;
 	mic_ctx->bi_family = get_product_family(device_id);
 
-	if ((mic_ctx->mmio.va = ioremap_nocache(mic_ctx->mmio.pa, 
+	//*	Dec 30,	2026	<CDX> ioremap provides the uncached mapping on current kernels.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
+	if ((mic_ctx->mmio.va = ioremap(mic_ctx->mmio.pa,
+#else
+	if ((mic_ctx->mmio.va = ioremap_nocache(mic_ctx->mmio.pa,
+#endif
 						mic_ctx->mmio.len)) == NULL) {
 		printk("mic %d: failed to map mmio space\n", mic_ctx->bi_id);
 		err = -ENOMEM;

@@ -70,7 +70,8 @@ scif_fdclose(struct file *f)
 	/* Only actually request of tear down of end point if file reference
 	 * count is greater than 1.  This accounts for the fork() issue.
 	 */
-	if (atomic64_read(&f->f_count) == 0) {
+	//*	Dec 30,	2026	<CDX> Use the kernel accessor for the file reference count.
+	if (file_count(f) == 0) {
 		err = __scif_close(priv->epd);
 		kfree(priv);
 	}

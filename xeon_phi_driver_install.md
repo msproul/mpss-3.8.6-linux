@@ -2,7 +2,7 @@
 
 Intel Xeon Phi Knights Corner (KNC) PCIe coprocessors
 
-Mark Sproul — https://github.com/msproul/mpss-3.8.6-linux
+Mark Sproul — https://github.com/msproul/mpss-3.8.6-linux-XeonPhi
 
 Updated December 20, 2026
 
@@ -158,8 +158,8 @@ header installation.
 From the directory where you normally keep source repositories:
 
 ```sh
-git clone https://github.com/msproul/mpss-3.8.6-linux.git
-cd mpss-3.8.6-linux
+git clone https://github.com/msproul/mpss-3.8.6-linux-XeonPhi.git
+cd mpss-3.8.6-linux-XeonPhi
 ```
 
 Confirm you are in the repository root:
@@ -635,10 +635,10 @@ Do not include private SSH keys, passwords, or other credentials.
 
 ## References
 
-- [MPSS 3.8.6 Linux driver repository](https://github.com/msproul/mpss-3.8.6-linux)
+- [MPSS 3.8.6 Linux driver repository](https://github.com/msproul/mpss-3.8.6-linux-XeonPhi)
 - [Published Makefile](Makefile)
 - [Original community source: Julia Longtin](https://github.com/julialongtin/mpss-modules)
-- [Driver correction commit](https://github.com/msproul/mpss-3.8.6-linux/commit/67bdf569137447bcd3a66fcad6fc941dae9e97b3)
+- [Driver correction commit](https://github.com/msproul/mpss-3.8.6-linux-XeonPhi/commit/67bdf569137447bcd3a66fcad6fc941dae9e97b3)
 - [Jan Just Keijser's MPSS notes](https://jjkeijser.github.io/mpss/)
 - [Community MPSS archival reference](https://github.com/TheUnproductive/xeon-phi-mpss-mirror)
   (third-party archival reference; verify any archive before use).

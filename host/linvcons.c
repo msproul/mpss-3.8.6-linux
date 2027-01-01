@@ -39,10 +39,17 @@
 
 static int micvcons_open(struct tty_struct * tty, struct file * filp);
 static void micvcons_close(struct tty_struct * tty, struct file * filp);
-static int micvcons_write(struct tty_struct * tty, const unsigned char *buf, 
+//*	Dec 30,	2026	<CDX> Adapt the console callbacks to the newer TTY interface.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+static ssize_t micvcons_write(struct tty_struct *tty, const unsigned char *buf, size_t count);
+static unsigned int micvcons_write_room(struct tty_struct *tty);
+static void micvcons_set_termios(struct tty_struct *tty, const struct ktermios *old);
+#else
+static int micvcons_write(struct tty_struct * tty, const unsigned char *buf,
 								int count);
 static int micvcons_write_room(struct tty_struct *tty);
 static void micvcons_set_termios(struct tty_struct *tty, struct ktermios * old);
+#endif
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
 static void micvcons_timeout(unsigned long);
 #else
@@ -90,11 +97,22 @@ micvcons_create(int num_bds)
 	if (micvcons_tty)
 		goto exit;
 
+	//*	Dec 30,	2026	<CDX> Newer kernels return an error pointer from tty_alloc_driver.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	micvcons_tty = tty_alloc_driver(num_bds, TTY_DRIVER_REAL_RAW | TTY_DRIVER_DYNAMIC_DEV);
+	if (IS_ERR(micvcons_tty))
+	{
+		ret			= PTR_ERR(micvcons_tty);
+		micvcons_tty	= NULL;
+		goto exit;
+	}
+#else
 	micvcons_tty = alloc_tty_driver(num_bds);
 	if (!micvcons_tty) {
 		ret = -ENOMEM;
 		goto exit;
 	}
+#endif
 	micvcons_tty->owner = THIS_MODULE;
 	micvcons_tty->driver_name = MICVCONS_DEVICE_NAME;
 	micvcons_tty->name = MICVCONS_DEVICE_NAME;
@@ -116,7 +134,11 @@ micvcons_create(int num_bds)
 
 	if ((ret = tty_register_driver(micvcons_tty)) != 0) {
 		printk("Failed to register vcons tty driver\n");
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+		tty_driver_kref_put(micvcons_tty);
+#else
 		put_tty_driver(micvcons_tty);
+#endif
 		micvcons_tty = NULL;
 		goto exit;
 	}
@@ -178,8 +200,15 @@ void micvcons_destroy(int num_bds)
 		destroy_workqueue(port->dp_wq);
 		tty_unregister_device(micvcons_tty, bd);
 	}
+	//*	Dec 30,	2026	<CDX> Newer TTY unregister no longer returns a status.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	tty_unregister_driver(micvcons_tty);
+	tty_driver_kref_put(micvcons_tty);
+	ret = 0;
+#else
 	ret = tty_unregister_driver(micvcons_tty);
 	put_tty_driver(micvcons_tty);
+#endif
 	micvcons_tty = NULL;
 
 	if (ret)
@@ -282,8 +311,14 @@ micvcons_close(struct tty_struct * tty, struct file * filp)
 	mutex_unlock(&port->dp_mutex);
 }
 
+//*	Dec 30,	2026	<CDX> Keep the ring writer's integer count within its supported range.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+static ssize_t
+micvcons_write(struct tty_struct *tty, const unsigned char *buf, size_t count)
+#else
 static int
 micvcons_write(struct tty_struct * tty, const unsigned char *buf, int count)
+#endif
 {
 	micvcons_port_t *port = (micvcons_port_t *)tty->driver_data;
 	mic_ctx_t *mic_ctx = get_per_dev_ctx(tty->index);
@@ -303,7 +338,11 @@ micvcons_write(struct tty_struct * tty, const unsigned char *buf, int count)
 	}
 	if (vcons_host_header->mic_magic != MIC_VCONS_READY)
 		goto exit;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+	bytes = micvcons_port_write(port, buf, min_t(size_t, count, INT_MAX));
+#else
 	bytes = micvcons_port_write(port, buf, count);
+#endif
 	if (bytes) {
 		mic_send_hvc_intr(mic_ctx);
 		extra_timeout = 0;
@@ -315,7 +354,12 @@ exit:
 	return bytes;
 }
 
+//*	Dec 30,	2026	<CDX> Newer TTY write_room returns an unsigned count.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+static unsigned int
+#else
 static int
+#endif
 micvcons_write_room(struct tty_struct *tty)
 {
 	micvcons_port_t *port = (micvcons_port_t *)tty->driver_data;
@@ -332,7 +376,12 @@ micvcons_write_room(struct tty_struct *tty)
 }
 
 static void
+//*	Dec 30,	2026	<CDX> Newer TTY termios callbacks receive a const previous setting.
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+micvcons_set_termios(struct tty_struct *tty, const struct ktermios *old)
+#else
 micvcons_set_termios(struct tty_struct *tty, struct ktermios * old)
+#endif
 {
 }
 
